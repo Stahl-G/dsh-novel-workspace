@@ -26,6 +26,11 @@ const demoFramesDirectory = process.env.OH_STORY_DEMO_FRAMES_DIR;
 const gameEvidenceDirectory = process.env.OH_STORY_GAME_E2E_DIR;
 const dramaEvidenceDirectory = process.env.OH_STORY_DRAMA_E2E_DIR;
 const useRealDeepSeek = process.env.OH_STORY_DEMO_USE_REAL_DEEPSEEK === "1";
+const previewOnly = process.argv.includes("--preview-only");
+// Reject other providers/versions before even installing or launching a host.
+if (previewOnly && (useRealDeepSeek || dshVersion !== "0.2.3-alpha.2")) {
+  throw new Error("Preview-only acceptance requires the alpha.2 host and local fixture provider.");
+}
 const browserChannel = process.env.DSH_SMOKE_BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome");
 const storyProjectName = "让你管账号，你高燃混剪炸全网";
 const dramaProjectName = "让你管账号";
@@ -849,6 +854,40 @@ async function main(): Promise<void> {
     }, undefined, { timeout: 5_000 });
     await selectSession(firstRunPage, storyWorkspace.workspace.title, storySessionTitle);
     if (firstRunErrors.length > 0) throw new Error(`First-launch browser errors: ${JSON.stringify(firstRunErrors)}`);
+    if (previewOnly) {
+      await selectSession(firstRunPage, storyWorkspace.workspace.title, gameSessionTitle);
+      await firstRunPage.getByRole("tablist", { name: "创作工作台" }).getByRole("tab", { name: "游戏", exact: true }).click();
+      const projects = firstRunPage.getByRole("combobox", { name: "游戏项目" });
+      await projects.selectOption(generatedGameId);
+      const mainFrame = firstRunPage.locator('iframe[title="《DSH Game Studio Smoke》可试玩预览"]');
+      await mainFrame.contentFrame().getByRole("button", { name: "试玩成功", exact: true }).click();
+      await mainFrame.contentFrame().getByText("输入已验证", { exact: true }).waitFor();
+      const src = await mainFrame.getAttribute("src");
+      const sandbox = (await mainFrame.getAttribute("sandbox"))?.split(/\s+/u);
+      if (src === null || new URL(src, origin).origin !== origin || sandbox === undefined
+        || !sandbox.includes("allow-scripts") || sandbox.includes("allow-same-origin")) throw new Error("Expected an opaque sandbox on the native Web origin.");
+      await captureGameEvidence(firstRunPage, "game-input-opaque");
+      await projects.selectOption(altGameId);
+      const other = firstRunPage.frameLocator('iframe[title="《另一个试玩》可试玩预览"]');
+      await other.getByRole("button", { name: "开始游戏", exact: true }).click();
+      await other.getByText("第一幕", { exact: true }).click();
+      await other.getByText("第二幕", { exact: true }).waitFor();
+      // This fixture uses native localStorage. Verify its unavailable state rather than
+      // treating an unchanged scene (or merely clicking the buttons) as a successful restore.
+      if (firstRunErrors.length > 0) throw new Error(`Game browser errors before quick save: ${JSON.stringify(firstRunErrors)}`);
+      await other.getByRole("button", { name: "快存", exact: true }).click();
+      await other.getByText("第二幕", { exact: true }).click();
+      await other.getByText("第三幕", { exact: true }).waitFor();
+      await other.getByRole("button", { name: "快读", exact: true }).click();
+      await other.getByText("第三幕", { exact: true }).waitFor();
+      const errors = [...firstRunErrors];
+      if (errors.length !== 2 || !errors.every((error) => error.includes("localStorage") && error.includes("sandbox"))) {
+        throw new Error("Quick-save/load did not report the expected opaque-storage limitation.");
+      }
+      await captureGameEvidence(firstRunPage, "game-third-scene-no-restore");
+      process.stdout.write(`${JSON.stringify({ scope: "preview-only", dshVersion, provider: "local-fixture", gameInput: true, switchGame: true, quickSaveRestore: "unavailable" })}\n`);
+      return;
+    }
     await firstRunBrowser.close();
     firstRunBrowser = undefined;
 

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { realpath as nodeRealpath, stat as nodeStat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
 import { extname, isAbsolute, relative } from "node:path";
 import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
@@ -25,6 +26,11 @@ import { commandOutput, DRAMA_PYTHON, hostPython, VIDEO_PYTHON, type PythonProbe
 import { defaultDramaSkillRoot } from "./skill-provider.js";
 import { skipVideoDirectory, summarizeVideoProject, videoProjectRoot, visibleVideoPath, type VideoProjectSummary } from "./video-project.js";
 import { isTrustedPreviewNavigation, isTrustedWorkspaceRequest } from "./workspace-request-trust.js";
+
+// This pinned host requires a peer on the workbench origin for plugin resources.
+// Older supported versions have a working separate preview origin and keep their saves.
+const installedWebHost = createRequire(import.meta.url)("@deepseek-ai/dsh-host-webserver/package.json") as { readonly version: string };
+const sameOriginPreview = installedWebHost.version === "0.2.3-alpha.2";
 
 const MEDIA_TYPES: ReadonlyMap<string, string> = new Map([
   [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".webp", "image/webp"], [".gif", "image/gif"],
@@ -476,7 +482,7 @@ async function workspaceGameProjects(
       title: gameProjectTitle(brief, id),
       previewReady: preview.ready,
       previewUrl: preview.ready
-        ? `/oh-story/game-preview/${token(realm.sessionId)}/${token(root)}/index.html`
+        ? `/oh-story/game-preview/${token(realm.sessionId)}/${token(root)}/index.html${sameOriginPreview ? "?frame=opaque" : ""}`
         : undefined,
       previewVersion: preview.version
     };
@@ -545,9 +551,9 @@ function previewAssetSources(request: IncomingMessage): string {
  * (which do persist across that navigation) still grant it script execution. The `sandbox`
  * directive makes each response self-confining regardless of the iframe attribute.
  */
-export function previewContentSecurityPolicy(assets: string): string {
+export function previewContentSecurityPolicy(assets: string, opaque = sameOriginPreview): string {
   return [
-    "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-same-origin",
+    `sandbox allow-scripts allow-forms allow-modals allow-downloads${opaque ? "" : " allow-same-origin"}`,
     "default-src 'none'",
     `script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: ${assets}`,
     `style-src 'unsafe-inline' ${assets}`,
