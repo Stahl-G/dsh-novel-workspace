@@ -38,6 +38,8 @@ export function gamePreviewStatus(state: GamePreviewObservation): GamePreviewSta
  * The preview runs on the other loopback alias (127.0.0.1 ↔ localhost) so its storage is
  * isolated from DSH. A `fetch` there is cross-site, and the route rightly refuses cross-site
  * reads, so the probe asks the same route on the page's own origin, which serves the same bytes.
+ * A host that requires same-origin navigation marks its URL opaque: keep that URL and leave
+ * origin privileges out of the frame sandbox. The response policy enforces this independently.
  */
 export function previewUrls(path: string, version: string, revision: number, origin: string): {
   readonly href: string;
@@ -48,6 +50,7 @@ export function previewUrls(path: string, version: string, revision: number, ori
   url.searchParams.set("build", version);
   url.searchParams.set("reload", String(revision));
   const probeHref = url.toString();
+  if (url.searchParams.get("frame") === "opaque") return { href: probeHref, probeHref, isolated: false };
   if (url.hostname === "127.0.0.1") url.hostname = "localhost";
   else if (url.hostname === "localhost") url.hostname = "127.0.0.1";
   return { href: url.toString(), probeHref, isolated: url.origin !== new URL(origin).origin };

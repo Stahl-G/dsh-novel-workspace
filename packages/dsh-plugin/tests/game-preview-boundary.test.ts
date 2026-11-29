@@ -15,6 +15,13 @@ describe("game preview security boundary", () => {
     expect(policy).toContain("base-uri 'none'");
   });
 
+  it("enforces the opaque sandbox in the response independently of the frame element", () => {
+    const sandbox = (opaque: boolean) => previewContentSecurityPolicy(assets, opaque).split("; ")[0]!.split(" ");
+    expect(sandbox(true)).not.toContain("allow-same-origin");
+    expect(sandbox(true)).toContain("allow-scripts");
+    expect(sandbox(false)).toContain("allow-same-origin"); // Older, separate-origin deployment.
+  });
+
   it("confines the workspace API to the preview asset prefix", () => {
     const connect = previewContentSecurityPolicy(assets).split("; ").find((part) => part.startsWith("connect-src "));
     expect(connect).toBe(`connect-src ${assets}`);
