@@ -860,8 +860,21 @@ async function main(): Promise<void> {
       const projects = firstRunPage.getByRole("combobox", { name: "游戏项目" });
       await projects.selectOption(generatedGameId);
       const mainFrame = firstRunPage.locator('iframe[title="《DSH Game Studio Smoke》可试玩预览"]');
-      await mainFrame.contentFrame().getByRole("button", { name: "试玩成功", exact: true }).click();
-      await mainFrame.contentFrame().getByText("输入已验证", { exact: true }).waitFor();
+      // Wait for the chosen game's active shell, not a button in an outgoing document.
+      const ready = firstRunPage.locator('.oh-game-preview-shell[data-state="ready"]').filter({ has: mainFrame });
+      await ready.waitFor({ state: "visible" });
+      const gameButton = mainFrame.contentFrame().getByRole("button", { name: "试玩成功", exact: true });
+      await gameButton.waitFor({ state: "visible" });
+      const before = await mainFrame.contentFrame().locator("body").getAttribute("data-fixture-instance");
+      await gameButton.click();
+      try {
+        await mainFrame.contentFrame().getByRole("button", { name: "输入已验证", exact: true }).waitFor({ timeout: 10_000 });
+      } catch (error) {
+        const body = mainFrame.contentFrame().locator("body");
+        const details = { before, after: await body.getAttribute("data-fixture-instance"),
+          clicks: await body.getAttribute("data-clicks"), visible: await body.innerText(), label: await ready.innerText() };
+        throw new Error(`First game did not receive its input: ${JSON.stringify(details)}`, { cause: error });
+      }
       const src = await mainFrame.getAttribute("src");
       const sandbox = (await mainFrame.getAttribute("sandbox"))?.split(/\s+/u);
       if (src === null || new URL(src, origin).origin !== origin || sandbox === undefined
