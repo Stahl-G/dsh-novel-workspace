@@ -41,6 +41,7 @@
     "verify:release": "pnpm verify && pnpm test:dsh && pnpm test:dsh:rc && pnpm test:dsh:previous",
     "test:dsh:rc": "tsx scripts/native-dsh-smoke.ts 0.2.0-rc.2",
     "test:dsh:previous": "tsx scripts/native-dsh-smoke.ts 0.2.2-rc.1",
+    "test:dsh:session-navigation": "tsx scripts/native-dsh-smoke.ts 0.2.3-alpha.2 --session-navigation-only",
     "test:dsh:preview": "tsx scripts/native-dsh-smoke.ts 0.2.3-alpha.2 --preview-only",
     "test:dsh:next": "tsx scripts/native-dsh-smoke.ts 0.2.3-alpha.2",
     "pack:preview": "pnpm --filter kaitu-novel-workspace pack --pack-destination dist",

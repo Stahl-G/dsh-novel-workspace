@@ -27,9 +27,10 @@ const gameEvidenceDirectory = process.env.OH_STORY_GAME_E2E_DIR;
 const dramaEvidenceDirectory = process.env.OH_STORY_DRAMA_E2E_DIR;
 const useRealDeepSeek = process.env.OH_STORY_DEMO_USE_REAL_DEEPSEEK === "1";
 const previewOnly = process.argv.includes("--preview-only");
+const sessionNavigationOnly = process.argv.includes("--session-navigation-only");
 // Reject other providers/versions before even installing or launching a host.
-if (previewOnly && (useRealDeepSeek || dshVersion !== "0.2.3-alpha.2")) {
-  throw new Error("Preview-only acceptance requires the alpha.2 host and local fixture provider.");
+if ((previewOnly || sessionNavigationOnly) && (useRealDeepSeek || dshVersion !== "0.2.3-alpha.2" || (previewOnly && sessionNavigationOnly))) {
+  throw new Error("Choose one focused acceptance mode, using the alpha.2 host and local fixture provider.");
 }
 const browserChannel = process.env.DSH_SMOKE_BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome");
 const storyProjectName = "让你管账号，你高燃混剪炸全网";
@@ -135,7 +136,10 @@ async function captureDramaEvidence(page: Page, name: string): Promise<void> {
 }
 
 async function prepareDemoSurface(page: Page): Promise<void> {
-  if (demoFramesDirectory === undefined) return;
+  if (demoFramesDirectory !== undefined) await collapseSidebar(page);
+}
+
+async function collapseSidebar(page: Page): Promise<void> {
   const collapse = page.getByRole("button", { name: /^(?:Collapse sidebar|收起侧边栏)$/u }).first();
   const opened = page.getByRole("button", { name: /^(?:Open sidebar|打开侧边栏)$/u }).first();
   // Every workbench prepares the same surface, so later captures find it collapsed already.
@@ -425,21 +429,26 @@ async function selectFile(page: Page, path: string): Promise<void> {
   await button.click();
 }
 
-async function selectSession(page: Page, workspaceTitle: string, sessionTitle: string): Promise<void> {
+async function selectSession(page: Page, workspaceTitle: string, sessionTitle: string, expectedId?: string): Promise<void> {
   const open = page.getByRole("button", { name: /^(?:Open sidebar|打开侧边栏)$/u }).first();
   if (await open.isVisible()) await open.click();
-  const workspaceRow = page.getByRole("treeitem").filter({ hasText: workspaceTitle }).first();
+  // The shorter drama workspace title is also the prefix of the novel's title.
+  const workspaceRow = page.getByRole("treeitem").filter({ has: page.getByText(workspaceTitle, { exact: true }) });
   await workspaceRow.waitFor({ state: "visible", timeout: 10_000 });
-  if (await workspaceRow.getAttribute("aria-expanded") !== "true") await workspaceRow.click();
-  const sessionRow = page.getByRole("treeitem").filter({ hasText: sessionTitle }).first();
-  await sessionRow.waitFor({ state: "visible", timeout: 10_000 });
-  await sessionRow.click();
+  if (await workspaceRow.getAttribute("aria-expanded") !== "true") await workspaceRow.getByText(workspaceTitle, { exact: true }).click();
+  // While the sidebar opens the centre of a session row can land on its action
+  // strip, whose click intentionally does not navigate. Click the named title.
+  await page.getByRole("treeitem").getByText(sessionTitle, { exact: true }).click({ timeout: 10_000 });
   // The compact sidebar can close after navigation. Verify the destination in
   // the conversation header instead of requiring its sidebar row to stay visible.
   // DSH 0.1.7 renders the current Session as plain text there, no longer as a button.
   await page.getByRole("navigation", { name: /^(?:Session hierarchy|会话层级)$/u })
     .getByText(sessionTitle, { exact: true })
     .waitFor({ state: "visible", timeout: 10_000 });
+  if (expectedId !== undefined) {
+    await page.locator(`[data-conversation-content][data-conversation-session=${JSON.stringify(expectedId)}]:not([data-sidebar-chat] *)`)
+      .waitFor({ state: "visible", timeout: 10_000 });
+  }
 }
 
 async function assertChatAnchorContract(
@@ -854,6 +863,25 @@ async function main(): Promise<void> {
     }, undefined, { timeout: 5_000 });
     await selectSession(firstRunPage, storyWorkspace.workspace.title, storySessionTitle);
     if (firstRunErrors.length > 0) throw new Error(`First-launch browser errors: ${JSON.stringify(firstRunErrors)}`);
+    if (sessionNavigationOnly) {
+      const chapterPath = "正文/第001章_军宣新星.md";
+      await selectFile(firstRunPage, chapterPath);
+      await firstRunPage.getByRole("tab", { name: "源码", exact: true }).click();
+      const editor = firstRunPage.getByRole("textbox", { name: chapterPath });
+      const original = await readFile(join(storyRoot, chapterPath), "utf8");
+      const draft = `${original}\n<!-- unsaved synthetic sidebar navigation -->\n`;
+      await editor.fill(draft);
+      await collapseSidebar(firstRunPage);
+      await selectSession(firstRunPage, dramaWorkspace.workspace.title, dramaSessionTitle, dramaSession.sessionId);
+      await captureDemoFrame(firstRunPage, "drama", 1);
+      await selectSession(firstRunPage, storyWorkspace.workspace.title, storySessionTitle, storySession.sessionId);
+      if (await editor.inputValue() !== draft || await readFile(join(storyRoot, chapterPath), "utf8") !== original) {
+        throw new Error("Navigation lost the in-memory draft or wrote it to the manuscript.");
+      }
+      await captureDemoFrame(firstRunPage, "story", 1);
+      process.stdout.write(`${JSON.stringify({ ok: true, scope: "session-navigation-only", dshVersion, provider: "local-fixture", exactTitlesAndIds: true, unsavedDraftRestored: true, manuscriptUnchanged: true })}\n`);
+      return;
+    }
     if (previewOnly) {
       await selectSession(firstRunPage, storyWorkspace.workspace.title, gameSessionTitle);
       await firstRunPage.getByRole("tablist", { name: "创作工作台" }).getByRole("tab", { name: "游戏", exact: true }).click();
@@ -1605,8 +1633,8 @@ async function main(): Promise<void> {
       }
       const draftChapter = `${chapter.content}\n<!-- session draft smoke -->\n`;
       await chapterEditor.fill(draftChapter);
-      await selectSession(page, dramaWorkspace.workspace.title, dramaSessionTitle);
-      await selectSession(page, storyWorkspace.workspace.title, storySessionTitle);
+      await selectSession(page, dramaWorkspace.workspace.title, dramaSessionTitle, dramaSession.sessionId);
+      await selectSession(page, storyWorkspace.workspace.title, storySessionTitle, storySession.sessionId);
       const restoredDraft = page.getByRole("textbox", { name: chapterPath });
       await restoredDraft.waitFor({ state: "visible", timeout: 10_000 });
       if (await restoredDraft.inputValue() !== draftChapter) {
