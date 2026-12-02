@@ -1707,7 +1707,7 @@ function CreativeWorkbench({
               aria-selected={editorMode === mode}
               onKeyDown={(event) => { handleTabKey(event, editorModes, editorMode, selectEditorMode); }}
               onClick={() => { selectEditorMode(mode); }}
-            >{mode === "preview" ? "预览" : mode === "source" ? "源码" : "生产"}</button>)}
+            >{mode === "preview" ? "预览" : mode === "source" ? "编辑" : "生产"}</button>)}
           </div>}
           {(dirty || saving) && selected !== undefined && <button className="oh-story-save" type="button" disabled={saving || buffer?.missing === true} onClick={() => { void savePath(selected); }}>
             {saving ? "保存中…" : "保存"}
