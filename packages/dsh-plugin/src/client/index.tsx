@@ -31,6 +31,7 @@ import {
   type UndispatchedCall,
   type WorkbenchMode
 } from "./file-activity.js";
+import { ManuscriptCounts } from "./manuscript-counts.js";
 import { buildFileTree, type FileTreeNode } from "./file-tree.js";
 import { JsonlPreview } from "./jsonl-preview.js";
 import { MarkdownPreview } from "./markdown-preview.js";
@@ -704,6 +705,7 @@ function CreativeWorkbench({
   const expanded = useStore((memory) => memory.expanded);
   const setExpanded = actions.setExpanded;
   const [manualChatContext, setManualChatContext] = useState<string>();
+  const [manuscriptLimit, setManuscriptLimit] = useState("");
   const [contextCopyStatus, setContextCopyStatus] = useState<string>();
   const [gameLoadAttempt, setGameLoadAttempt] = useState(0);
   const [gameReadErrors, setGameReadErrors] = useState<Readonly<Record<string, string>>>({});
@@ -1707,6 +1709,7 @@ function CreativeWorkbench({
           </button>}
         </div>
       </header>
+      {workbench === "story" && workspace && <ManuscriptCounts key={sessionId} sessionId={sessionId} files={workspace.files} buffers={buffers} selected={selected} limit={manuscriptLimit} setLimit={setManuscriptLimit} />}
       {activity !== undefined && activityPath !== undefined && activityPath === selected && <div className="oh-story-stream" data-stage={activity.stage} role="status" aria-live="polite">● {activity.stage === "running" ? "Agent 正在应用修改" : "Agent 正在生成文件内容"}</div>}
       {conflict !== undefined && <div className="oh-story-conflict" role="alert">
         <span>{conflict.message}</span>
