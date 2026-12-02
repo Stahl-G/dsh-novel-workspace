@@ -1,0 +1,166 @@
+name: N4 retained discussion in English and Chinese
+on:
+  push:
+    branches: [measure/1202b24-n4-discussion]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2aa8ea5148c6dd4d31c89cd4c4cf1fd37321e1ee
+          path: after
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and verify
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          for v in after; do
+            (cd "$v" && pnpm install --frozen-lockfile)
+            mkdir -p "$RUNNER_TEMP/pack/$v"
+            (cd "$v" && pnpm --filter kaitu-novel-workspace pack --pack-destination "$RUNNER_TEMP/pack/$v")
+          done
+          (cd after && pnpm verify)
+      - name: Install DSH 0.2.2-rc.4
+        run: |
+          mkdir -p "$RUNNER_TEMP/n3-host"
+          cd "$RUNNER_TEMP/n3-host"
+          echo '{"private":true,"dependencies":{"@deepseek-ai/dsh":"0.2.2-rc.4"}}' > package.json
+          printf '%s\n' 'packages: ["."]' 'nodeLinker: hoisted' 'allowBuilds:' "  '@deepseek-ai/dsh-subprocess-local': true" '  node-pty: true' '  koffi: true' "  '@google/genai': false" '  node-addon-require-builtin: false' '  protobufjs: false' > pnpm-workspace.yaml
+          pnpm install
+      - name: Open retained discussion from a protected Chat draft
+        run: |
+          cat > after/scripts/n3-temp.mjs <<'N3_EOF'
+          import {spawn,spawnSync} from 'node:child_process';
+          import {mkdtemp,mkdir,rm,readFile,writeFile,readdir} from 'node:fs/promises';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {createServer} from 'node:http';
+          import {chromium} from '@playwright/test';
+          import {authorizeDsh,freePort,isolateFirstUseWorkspace,rpc,stopDshProcess} from './native-dsh-helpers.ts';
+          const [bin,archive,dir,label,width,locale]=process.argv.slice(2);
+          const root=await mkdtemp(join(tmpdir(),'n3-'));
+          const prompt=locale==='en-US'?'Write a short story about a returning astronomer and outline it.':'写一篇天文学家归来的短篇，并列出大纲。';
+          const chapter='# 第一章 归来\n\n铜钟再次敲响时，林舟记得上一次落雪的日子。';
+          const file='正文.md'; const outline='小节大纲.md'; const outlineText='# Orbit plan\n\nA telescope returns to the observatory.';
+          let resumed=false, requested=false;
+          const fixture=createServer(async(req,res)=>{
+           let raw='';for await(const chunk of req)raw+=chunk;
+           if(req.url?.endsWith('/v1/messages')!==true){res.writeHead(404).end();return}
+           const payload=JSON.parse(raw);
+           const result=payload.messages.some(m=>Array.isArray(m.content)&&m.content.some(b=>b.type==='tool_result'));
+           const turn=JSON.stringify(payload.messages).includes(prompt);
+           if(!turn){res.writeHead(422).end();return}
+           if(result)resumed=true;else requested=true;
+           res.writeHead(200,{'content-type':'text/event-stream'});
+           const emit=(type,data)=>res.write('event: '+type+'\ndata: '+JSON.stringify({type,...data})+'\n\n');
+           emit('message_start',{message:{id:'msg_'+crypto.randomUUID(),type:'message',role:'assistant',model:'fixture',content:[],stop_reason:null,usage:{input_tokens:12,output_tokens:0}}});
+           if(!result){
+             emit('content_block_start',{index:0,content_block:{type:'tool_use',id:'call_outline',name:'write',input:{}}});
+             emit('content_block_delta',{index:0,delta:{type:'input_json_delta',partial_json:JSON.stringify({file_path:outline,content:outlineText})}});
+             emit('content_block_stop',{index:0});
+           }
+           const index=result?0:1;
+           emit('content_block_start',{index,content_block:result?{type:'text',text:''}:{type:'tool_use',id:'call_n3',name:'write',input:{}}});
+           if(result)emit('content_block_delta',{index,delta:{type:'text_delta',text:'已写入合成第一章。'}});
+           else for(const s of JSON.stringify({file_path:file,content:chapter}).match(/.{1,12}/gu)){emit('content_block_delta',{index,delta:{type:'input_json_delta',partial_json:s}});await new Promise(r=>setTimeout(r,100))}
+           emit('content_block_stop',{index});emit('message_delta',{delta:{stop_reason:result?'end_turn':'tool_use',stop_sequence:null},usage:{output_tokens:20}});emit('message_stop',{});res.end();
+          });
+          await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
+          const origin='http://127.0.0.1:'+await freePort();
+          const env={PATH:process.env.PATH,HOME:root,DSH_HOME:join(root,'dsh'),DSH_AGENTS_HOME:join(root,'agents'),DSH_TELEMETRY_DISABLED:'1',DEEPSEEK_API_KEY:'synthetic-local',DEEPSEEK_BASE_URL:'http://127.0.0.1:'+fixture.address().port+'/anthropic'};
+          let browser,child,page;
+          const trace={label,width,locale,steps:[]};let t=performance.now();
+          const event=s=>trace.steps.push([s,Math.round(performance.now()-t)]);
+          try{
+           const install=spawnSync(process.execPath,[bin,'plugin','--profile','web','add',archive],{env,cwd:root,encoding:'utf8'});if(install.status!==0)throw Error(install.stderr+install.stdout);
+           await isolateFirstUseWorkspace(env.DSH_HOME,join(root,'documents'));
+           const logs=[]; child=spawn(process.execPath,[bin,'web','--no-open','--port',new URL(origin).port],{env,cwd:root});
+           for(const stream of [child.stdout,child.stderr])stream.on('data',c=>logs.push(String(c)));
+           const url=await authorizeDsh(origin,logs);
+           browser=await chromium.launch(process.env.N3_CHROME?{executablePath:process.env.N3_CHROME}:{channel:'chrome'});
+           page=await browser.newPage({viewport:{width:Number(width),height:900},locale});page.on('pageerror',e=>(trace.errors??=[]).push(e.message));
+           await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
+           await page.locator('.oh-story-welcome').waitFor();
+           const edit=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();
+           await page.getByRole('dialog').waitFor({state:'detached'});
+           await page.getByRole('button',{name:/^(?:Choose workspace|选择工作区)$/u}).filter({hasText:/默认工作区|Default workspace/iu}).waitFor();
+           const viewport=async w=>{
+             await page.setViewportSize({width:w,height:900});
+             if(w===390){
+               await page.locator('[data-sidebar-drawer]').waitFor({state:'attached'});
+               const toggle=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed]) [data-sidebar-toggle]');
+               if(await toggle.count())await toggle.click();
+               await page.locator('[data-sidebar-drawer][data-sidebar-collapsed]').waitFor({state:'attached'});
+               await page.locator('[data-sidebar-drawer] [data-sidebar-toggle]').waitFor({state:'hidden'});
+             }else{
+               await page.waitForFunction(()=>!document.querySelector('[data-sidebar-drawer]'));
+               const toggle=page.locator('[data-sidebar-collapsed] [data-sidebar-toggle]');
+               if(await toggle.isVisible())await toggle.click();
+             }
+           };
+           if(Number(label.split('-')[1])>4)await viewport(390);
+           await edit.fill(prompt);event('输入原句');
+           const allow=page.getByRole('button',{name:/^(?:Allow once|允许一次)$/u});
+           
+           await page.evaluate(()=>{window.n3={};const observe=()=>{const s=window.n3;if(!s.start)return;const el=document.querySelector('.oh-story-split-surface[data-open="true"]');if(!el?.querySelector('.oh-story-editor')?.getBoundingClientRect().width)return;s.workbench??=performance.now()-s.start;const editor=el.querySelector('textarea.oh-story-editor, .oh-story-editor textarea');if((editor?.value??el.querySelector('.oh-story-markdown')?.textContent??'').includes('铜钟再次敲响'))s.chapter??=performance.now()-s.start};function frame(){observe();requestAnimationFrame(frame)}frame();document.addEventListener('click',e=>{if(!window.n3.start&&e.target.closest('button'))window.n3.start=performance.now()},{capture:true})});
+           t=performance.now();await page.getByRole('button',{name:/^(?:Send message|发送消息)$/u}).click();event('发送');
+           const documents=join(root,'documents');const deadline=Date.now()+20000;while(Date.now()<deadline){if(await allow.isVisible()){await allow.click();event('允许一次')}if(trace.disk===undefined){const relative=(await readdir(documents,{recursive:true})).find(p=>p===file||p.endsWith('/'+file));if(relative&&await readFile(join(documents,relative),'utf8')===chapter)trace.disk=performance.now()-t}const state=await page.evaluate(()=>window.n3);if(resumed&&trace.disk!==undefined)break;await page.waitForTimeout(100)}
+           Object.assign(trace,await page.evaluate(()=>window.n3));delete trace.start;
+           trace.requested=requested;trace.resumed=resumed;
+           const paths=await readdir(join(root,'documents'),{recursive:true});const p=paths.find(p=>p===file||p.endsWith('/'+file));trace.saved=p?await readFile(join(root,'documents',p),'utf8')===chapter:false;
+           if(!trace.saved||!resumed)throw Error('native write incomplete');
+           const draft='Synthetic unsent discussion';
+           await edit.fill(draft);
+           const en=locale==='en-US';
+           const tab=name=>page.locator('[data-workbench-tabs]').getByRole('tab',{name,exact:true});
+           await tab(en?'Game':'游戏').click();
+           await page.getByRole('button',{name:'一段可以选择的故事',exact:true}).click();
+           const panel=page.getByRole('complementary',{name:en?'Discussion context for Chat':'带到 Chat 的讨论内容',exact:true});
+           await panel.waitFor();
+           await tab(en?'Novel':'小说').click();
+           await page.locator('[data-workbench="story"] .oh-story-context-fallback').waitFor();
+           await panel.getByText(en?'Discussion context retained':'讨论内容已保留',{exact:true}).waitFor();
+           if(await panel.locator('p').count()!==0)throw Error('Unexpected explanatory paragraph');
+           await panel.getByText(en?'View selected content':'查看选中内容',{exact:true}).click();
+           const selected=await panel.locator('pre').innerText();
+           if(selected!=='我想做一段可以选择结局的故事，先聊聊玩家会经历什么。')throw Error('Selected text changed');
+           await mkdir(dir,{recursive:true});const ctx=page.context();const copy=panel.getByRole('button',{name:en?'Copy discussion context':'复制讨论内容',exact:true});
+           await ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+           await copy.click();
+           await panel.getByText(en?'Copied. Paste into Chat to continue.':'已复制，可贴入 Chat 继续讨论。',{exact:true}).waitFor();
+           if(await page.evaluate(()=>navigator.clipboard.readText())!==selected)throw Error('Clipboard bytes differ');
+           await ctx.grantPermissions([],{origin});
+           await copy.click();
+           await panel.getByText(en?'Copy unavailable. Open the selected content to copy it manually.':'复制暂不可用，可展开选中内容手动复制。',{exact:true}).waitFor();
+           if(await edit.evaluate(e=>e.value??e.textContent)!==draft)throw Error('Draft changed');
+           await page.screenshot({animations:'disabled',path:join(dir,label+'.png')});
+           await panel.getByRole('button',{name:en?'Close discussion context':'关闭讨论内容',exact:true}).click();
+           await panel.waitFor({state:'hidden'});
+           trace.passed=true; trace.host=await page.locator('html').getAttribute('lang');
+          }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
+          N3_EOF
+          mkdir -p "$RUNNER_TEMP/n4-results"
+          for locale in en-US zh-CN; do
+            node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/after/*.tgz "$RUNNER_TEMP/n4-results" "$locale" 1280 "$locale"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: n4-discussion
+          path: ${{ runner.temp }}/n4-results
+      - name: Check both languages
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          for locale, host in [('en-US','en'), ('zh-CN','zh')]:
+              row=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'n4-results'/f'{locale}.json').read_text())
+              assert row.get('passed') and row['host'].startswith(host) and not row.get('errors'), row
+          PY
