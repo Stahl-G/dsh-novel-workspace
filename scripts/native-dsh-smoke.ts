@@ -1466,7 +1466,7 @@ async function main(): Promise<void> {
         if (await agentTreeFile.getAttribute("aria-current") !== "page") throw new Error("Official Chat tool file did not expand and locate the Agent-written file.");
 
         await selectFile(page, chapterPath);
-        await page.getByRole("tab", { name: "源码", exact: true }).click();
+        await page.getByRole("tab", { name: "编辑", exact: true }).click();
         const protectedEditor = page.getByRole("textbox", { name: chapterPath });
         const protectedDraft = `${chapter.content}\n<!-- focused human draft -->\n`;
         await protectedEditor.fill(protectedDraft);
@@ -1537,7 +1537,7 @@ async function main(): Promise<void> {
       await selectFile(page, chapterPath);
       await page.getByRole("article", { name: `${chapterPath} 渲染预览` }).waitFor({ state: "visible", timeout: 10_000 });
       await captureDemoFrame(page, "story", 1);
-      const sourceTab = page.getByRole("tab", { name: "源码", exact: true });
+      const sourceTab = page.getByRole("tab", { name: "编辑", exact: true });
       await previewTab.focus();
       await previewTab.press("End");
       if (await sourceTab.getAttribute("aria-selected") !== "true" || !await sourceTab.evaluate((element) => document.activeElement === element)) {
@@ -1605,7 +1605,7 @@ async function main(): Promise<void> {
       await openGroup(page, "大纲");
       await selectFile(page, "大纲/细纲_第001章.md");
       await selectFile(page, chapterPath);
-      await page.getByRole("tab", { name: "源码", exact: true }).click();
+      await page.getByRole("tab", { name: "编辑", exact: true }).click();
       const conflictEditor = page.getByRole("textbox", { name: chapterPath });
       await conflictEditor.waitFor({ state: "visible", timeout: 10_000 });
       if (await conflictEditor.inputValue() !== chapter.content) throw new Error("Editor did not reconcile the authoritative restored file.");
@@ -1629,7 +1629,7 @@ async function main(): Promise<void> {
       await selectFile(page, chapterPath);
       await conflictAlert.waitFor({ state: "visible", timeout: 10_000 });
       await page.getByRole("button", { name: "载入磁盘版本", exact: true }).click();
-      await page.getByRole("tab", { name: "源码", exact: true }).click();
+      await page.getByRole("tab", { name: "编辑", exact: true }).click();
       if (await page.getByRole("textbox", { name: chapterPath }).inputValue() !== externalChapter) {
         throw new Error("Conflict resolution did not load the authoritative disk version.");
       }
@@ -3087,7 +3087,7 @@ async function main(): Promise<void> {
       if (!await dramaTabHasFocus(dramaProductionTab)) throw new Error("ArrowLeft did not move the drama workspace tabs to 制作.");
       await dramaProductionTab.press("ArrowRight");
       await page.getByRole("button", { name: "收起项目文稿", exact: true }).click();
-      await page.getByRole("tab", { name: "源码" }).click();
+      await page.getByRole("tab", { name: "编辑" }).click();
       const compactSource = page.getByRole("textbox", { name: compactPath });
       await compactSource.press("End");
       await compactSource.type(" ");
