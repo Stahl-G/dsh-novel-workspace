@@ -60,7 +60,7 @@ jobs:
           const body=(n,count)=>{const tokens=[];let i=n;while(tokens.length<count){const sentence=paragraphs[i++%paragraphs.length];tokens.push(...(zh?[...sentence]:sentence.split(' ')))}return tokens.slice(0,count).join(zh?'':' ')+'\n'};
           await mkdir(join(book,'正文'),{recursive:true});
           const reference={};
-          for(let n=1;n<=10;n++){const content=body(n,1600);await writeFile(join(book,'正文',name(n)),content);reference[name(n)]=zh?[...content.trim()].length:content.trim().split(/\s+/).length}
+          for(let n=1;n<=10;n++){const content=body(n,1600+([0,-400,-300,-200,-100,0,100,200,300,400][n-1]));await writeFile(join(book,'正文',name(n)),content);reference[name(n)]=zh?[...content.trim()].length:content.trim().split(/\s+/).length}
           await writeFile(join(book,'小节大纲.md'),zh?'潮汐大纲。':'Outline of the tides.');
           await writeFile(join(book,'设定.md'),zh?'不计入正文的工作笔记。':'Working notes excluded from the story.');
           const old=body(1,1600);
@@ -116,7 +116,7 @@ jobs:
            await page.locator('.oh-story-counts input').fill('15000');
            trace.beforeBudget=await page.locator('.oh-story-counts').innerText();
            trace.sceneCounts={};
-           for(let n=1;n<=10;n++){await page.locator('[data-file-path]').filter({hasText:name(n)}).click();await page.locator('[data-scene-count="1600"]').waitFor();trace.sceneCounts[name(n)]=Number(await page.locator('[data-scene-count]').getAttribute('data-scene-count'))}
+           for(let n=1;n<=10;n++){await page.locator('[data-file-path]').filter({hasText:name(n)}).click();await page.locator('[data-scene-count="'+reference[name(n)]+'"]').waitFor();trace.sceneCounts[name(n)]=Number(await page.locator('[data-scene-count]').getAttribute('data-scene-count'))}
            await page.locator('[data-file-path]').filter({hasText:name(1)}).click();await hasBody(old);
           }else{trace.countAvailable=await page.locator('[data-manuscript-total]').count()>0}
           trace.reference=reference;
@@ -130,8 +130,19 @@ jobs:
           if(!trace.disk||trace.change===undefined||!resumed)throw Error('native edit incomplete');
           if(after){await page.locator('[data-manuscript-total="15200"]').waitFor();await page.locator('[data-scene-count="800"]').waitFor();trace.afterBudget=await page.locator('.oh-story-counts').innerText()}
           trace.hostLanguage=await page.locator('html').getAttribute('lang');
-          for(let n=2;n<=10;n++){if(await readFile(join(book,'正文',name(n)),'utf8')!==body(n,1600))throw Error('unexpected edit '+name(n))}
+          for(let n=2;n<=10;n++){if(await readFile(join(book,'正文',name(n)),'utf8')!==body(n,reference[name(n)]))throw Error('unexpected edit '+name(n))}
           await mkdir(dir,{recursive:true});
+
+          await page.setViewportSize({width:1280,height:900});
+          const turn=page.locator('button[data-turn-process]').last();
+          if(await turn.getAttribute('aria-expanded')!=='true'){await turn.click();event('展开已完成过程')}
+          const editRow=page.locator('[data-tool="edit"]').last();
+          const disclosure=editRow.locator('[aria-expanded]').first();
+          if(await disclosure.getAttribute('aria-expanded')!=='true'){await disclosure.click();event('展开编辑明细')}
+          await page.waitForFunction(([before,after])=>{const row=[...document.querySelectorAll('[data-tool="edit"]')].at(-1);const text=row?.innerText??'';return text.includes(before)&&text.includes(after)},[old.trim().slice(0,32),chapter.trim().slice(-30)]);
+          trace.diff=performance.now()-t;event('对照原段和新结尾');
+          if(/-[12]$/.test(label))await page.screenshot({animations:'disabled',path:join(dir,label+'-diff.png')});
+          if(await turn.getAttribute('aria-expanded')==='true')await turn.click();
           if(/-[12]$/.test(label)){for(const w of [1280,390]){await page.setViewportSize({width:w,height:900});if(w===390){await page.locator('[data-sidebar-drawer]').waitFor({state:'attached'});const toggle=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed]) [data-sidebar-toggle]');if(await toggle.isVisible())await toggle.click();await page.locator('[data-sidebar-drawer] [data-sidebar-toggle]').waitFor({state:'hidden'})}await page.screenshot({animations:'disabled',path:join(dir,label+'-'+w+'.png')})}}
           }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
           N3_EOF
@@ -160,8 +171,8 @@ jobs:
           from math import ceil
           for version in ('before','after'):
               subset=[r for r in rows if r['label'].startswith(version+'-')]
-              for key in ('prose','count','change'):
+              for key in ('prose','count','change','diff'):
                   samples=sorted(r[key] for r in subset if key in r)
                   print(version,key,'n',len(samples),'median',median(samples) if samples else None,'p95',samples[ceil(.95*len(samples))-1] if samples else None)
-          assert all(r.get('disk') and r.get('resumed') and r.get('change') and not r.get('failure') and not r.get('errors') and (not r['label'].startswith('after') or r.get('count') and r['reference']==r['sceneCounts']) for r in rows)
+          assert all(r.get('disk') and r.get('resumed') and r.get('change') and r.get('diff') and not r.get('failure') and not r.get('errors') and (not r['label'].startswith('after') or r.get('count') and r['reference']==r['sceneCounts']) for r in rows)
           PY
