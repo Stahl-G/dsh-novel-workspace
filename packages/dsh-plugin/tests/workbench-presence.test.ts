@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   hasCreativeProject,
+  isManuscriptWrite,
   readWorkbenchPreference,
   resolveWorkbenchOpen,
   workbenchPreferenceKey,
@@ -23,6 +24,16 @@ function workspace(overrides: Partial<Parameters<typeof hasCreativeProject>[0]> 
 describe("creative project presence", () => {
   it("treats an unloaded workspace as having nothing to show", () => {
     expect(hasCreativeProject(undefined)).toBe(false);
+  });
+
+  it("opens for a first manuscript write while the workspace listing is still empty", () => {
+    for (const path of ["正文.md", "正文/第001章.md"]) {
+      expect(isManuscriptWrite({ activity: { name: "write" }, path })).toBe(true);
+      expect(isManuscriptWrite({ activity: { name: "edit" }, path })).toBe(false);
+    }
+    for (const path of ["README.md", "设定.md", "正文/notes.json", "剧集/EP001/剧本.md"]) {
+      expect(isManuscriptWrite({ activity: { name: "write" }, path })).toBe(false);
+    }
   });
 
   it("recognizes creative files, workspace games and video projects", () => {

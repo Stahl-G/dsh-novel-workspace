@@ -2,7 +2,7 @@ import { registerNovelEntry } from "./novel-entry.js";
 import type { Context as ClientContext } from "@deepseek-ai/cordis";
 import type { ISessions } from "@deepseek-ai/dsh-api-session-controller/client";
 import { defineStore } from "@deepseek-ai/dsh-client-store";
-import type { IConversation, PartialAssistant, RunningToolCall } from "@deepseek-ai/dsh-client-ui-conversation/client";
+import type { IConversation, RunningToolCall } from "@deepseek-ai/dsh-client-ui-conversation/client";
 import type {} from "@deepseek-ai/dsh-client-ui-chat/client";
 import type {} from "@deepseek-ai/dsh-client-ui-layout/client";
 import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
@@ -27,6 +27,7 @@ import {
   undispatchedCalls,
   workbenchLabel,
   workbenchModeForPath,
+  type FileMutationActivity,
   type UndispatchedCall,
   type WorkbenchMode
 } from "./file-activity.js";
@@ -58,6 +59,7 @@ import { OH_STORY_PRODUCTION_TOOL_NAME } from "../production-intent.js";
 import { VideoStudio, type VideoProject, type VideoWorkspaceTab } from "./video-studio.js";
 import {
   hasCreativeProject,
+  isManuscriptWrite,
   readWorkbenchPreference,
   resolveWorkbenchOpen,
   workbenchPreferenceStorage,
@@ -621,8 +623,7 @@ function GameStudio({ workspace, building, gameTab, gameProjectId, hidden, onGam
 function CreativeWorkbench({
   sessionId,
   runningCalls,
-  partial,
-  undispatched,
+  normalizedActivities,
   settledMutation,
   settledMutationTurn,
   liveTurn,
@@ -645,8 +646,7 @@ function CreativeWorkbench({
 }: {
   readonly sessionId: string;
   readonly runningCalls: readonly RunningToolCall[];
-  readonly partial: PartialAssistant | null;
-  readonly undispatched: readonly UndispatchedCall[];
+  readonly normalizedActivities: readonly { activity: FileMutationActivity; path: string }[];
   readonly settledMutation: string | undefined;
   /** Turn of {@link settledMutation}; only a write from a Turn this mount saw open is followed. */
   readonly settledMutationTurn: number | undefined;
@@ -664,14 +664,6 @@ function CreativeWorkbench({
   /** A blank Session over a workspace without creative work: the first thing a fresh DSH shows. */
   readonly welcome: boolean;
 } & Pick<WorkbenchSlotProps, "useStore" | "actions" | "sendProductionPrompt" | "focusProductionChat" | "cancelProduction" | "removeQueuedProduction">) {
-  const activities = useMemo(
-    () => fileMutations(runningCalls, partial, undispatched),
-    [partial, runningCalls, undispatched]
-  );
-  const normalizedActivities = useMemo(() => activities.flatMap((activity) => {
-    const path = creativeRelativePath(activity.path, workspace?.cwd);
-    return path === undefined ? [] : [{ activity, path }];
-  }), [activities, workspace?.cwd]);
   const primaryActivity = normalizedActivities.at(-1);
   const activityPaths = useMemo(() => new Set(normalizedActivities.map((value) => value.path)), [normalizedActivities]);
   const latestActivityPaths = useRef(activityPaths);
@@ -1852,7 +1844,15 @@ function SessionWorkbenchBridge({ sessionId, useSession, useSessions, useProject
   const productionIntents = useMemo(() => settledProductionIntents(chat), [chat]);
   const { workspace, error, loading: workspaceLoading, reload } = useWorkspace(sessionId, sessionRunning);
   const chosenPreference = useStore((memory) => memory.workbenchPreference);
-  const creativeProject = hasCreativeProject(workspace);
+  const activities = useMemo(
+    () => fileMutations(runningCalls, partial, sessionRunning ? undispatched : NO_UNDISPATCHED_CALLS),
+    [partial, runningCalls, sessionRunning, undispatched]
+  );
+  const normalizedActivities = useMemo(() => activities.flatMap((activity) => {
+    const path = creativeRelativePath(activity.path, workspace?.cwd);
+    return path === undefined ? [] : [{ activity, path }];
+  }), [activities, workspace?.cwd]);
+  const creativeProject = hasCreativeProject(workspace) || (workspace !== undefined && normalizedActivities.some(isManuscriptWrite));
   // DSH 0.1.7 opens a fresh home straight into a blank Session in its default workspace, so
   // "no Session yet" no longer marks a first launch. A blank Session without creative work does.
   const sessionBlank = useSessions((state) => state.byId[sessionId]?.blank === true);
@@ -2003,8 +2003,7 @@ function SessionWorkbenchBridge({ sessionId, useSession, useSessions, useProject
     {target === undefined ? null : createPortal(<CreativeWorkbench
       sessionId={sessionId}
       runningCalls={runningCalls}
-      partial={partial}
-      undispatched={sessionRunning ? undispatched : NO_UNDISPATCHED_CALLS}
+      normalizedActivities={normalizedActivities}
       settledMutation={settledMutation}
       settledMutationTurn={settledMutationTurn}
       liveTurn={liveTurn}
