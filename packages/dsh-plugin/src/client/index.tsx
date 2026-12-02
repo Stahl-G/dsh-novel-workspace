@@ -707,7 +707,7 @@ function CreativeWorkbench({
   const expanded = useStore((memory) => memory.expanded);
   const setExpanded = actions.setExpanded;
   const [manualChatContext, setManualChatContext] = useState<string>();
-  const [contextCopyStatus, setContextCopyStatus] = useState<string>();
+  const [contextCopyStatus, setContextCopyStatus] = useState<"copied" | "unavailable">();
   const [gameLoadAttempt, setGameLoadAttempt] = useState(0);
   const [gameReadErrors, setGameReadErrors] = useState<Readonly<Record<string, string>>>({});
   const activeGame = gameProjectId === "" ? undefined : workspace?.games.find((project) => project.id === gameProjectId) ?? workspace?.games[0];
@@ -1593,12 +1593,20 @@ function CreativeWorkbench({
 
   return <div ref={surfaceRef} className="oh-story-split-surface" data-open="true" data-workbench={workbench} data-story-files={storyFilesOpen ? "open" : "closed"} data-drama-pane={dramaPane} data-drama-files={dramaFilesOpen ? "open" : "closed"} data-drama-chat={dramaChatOpen ? "open" : "closed"}>
     <style>{workbenchStyles}</style>
-    {manualChatContext !== undefined && <aside className="oh-story-context-fallback" aria-live="polite" aria-label="带到 Chat 的讨论内容">
-      <header><strong>讨论内容已保留</strong><button type="button" aria-label="关闭讨论内容" onClick={() => { setManualChatContext(undefined); }}>×</button></header>
-      <p>讨论内容未自动填入 Chat，已有输入保持原样。你可以在这里查看或复制选中内容。</p>
-      <button type="button" onClick={() => { void navigator.clipboard.writeText(manualChatContext).then(() => { setContextCopyStatus("已复制，可贴入 Chat 继续讨论。"); }).catch(() => { setContextCopyStatus("复制暂不可用，可展开选中内容手动复制。"); }); }}>复制讨论内容</button>
-      {contextCopyStatus !== undefined && <p role="status">{contextCopyStatus}</p>}
-      <details><summary>查看选中内容</summary><pre>{manualChatContext}</pre></details>
+    {manualChatContext !== undefined && <aside className="oh-story-context-fallback" aria-live="polite" aria-label={storyText("带到 Chat 的讨论内容", "Discussion context for Chat")}>
+      <header><strong>{storyText("讨论内容已保留", "Discussion context retained")}</strong><button type="button" aria-label={storyText("关闭讨论内容", "Close discussion context")} onClick={() => { setManualChatContext(undefined); }}>×</button></header>
+      <button type="button" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(manualChatContext);
+          setContextCopyStatus("copied");
+        } catch {
+          setContextCopyStatus("unavailable");
+        }
+      }}>{storyText("复制讨论内容", "Copy discussion context")}</button>
+      {contextCopyStatus !== undefined && <p role="status">{contextCopyStatus === "copied"
+        ? storyText("已复制，可贴入 Chat 继续讨论。", "Copied. Paste into Chat to continue.")
+        : storyText("复制暂不可用，可展开选中内容手动复制。", "Copy unavailable. Open the selected content to copy it manually.")}</p>}
+      <details><summary>{storyText("查看选中内容", "View selected content")}</summary><pre>{manualChatContext}</pre></details>
     </aside>}
     {(workbench === "game" || workbench === "video") && <div className="oh-game-mobile-switcher" role="tablist" aria-label={workbench === "game" ? "窄屏游戏工作台" : "窄屏视频工作台"}>
       {(["studio", "chat"] as const).map((pane) => <button
