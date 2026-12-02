@@ -9,7 +9,7 @@ import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
 import type {} from "@deepseek-ai/dsh-client-ui-session/client";
 import type { PropsRenderSlots, PropsRuntime, PropsStore } from "@deepseek-ai/dsh-client-ui-slots";
 import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   creativeRelativePath,
@@ -85,6 +85,7 @@ export const inject = ["slots", "sessions", "conversation"];
 
 declare module "@deepseek-ai/dsh-client-ui-slots" {
   interface SlotMap {
+    "oh-story.continue": { kind: "single"; scope: "root" };
     "oh-story.workspace": { kind: "single"; scope: "session" };
   }
 }
@@ -2027,19 +2028,27 @@ function SessionWorkbenchBridge({ sessionId, useSession, useSessions, useProject
   </>;
 }
 
-type WorkbenchSeatProps = PropsRuntime<"shell.overlay"> & PropsRenderSlots<"oh-story.workspace">;
+type WorkbenchSeatProps = PropsRuntime<"shell.overlay"> & PropsRenderSlots<"oh-story.workspace" | "oh-story.continue">;
 
 /** How to reach the workbench from a DSH that has no creative work open yet. */
+const ContinueWriting = createContext<ReactNode>(null);
 function WelcomeGuide() {
-  return <section className="oh-story-welcome" aria-label="Oh Story 使用引导">
+  const continueWriting = useContext(ContinueWriting);
+  const english = !navigator.language.toLowerCase().startsWith("zh");
+  return <section className="oh-story-welcome" aria-label={english ? "Writing guide" : "Oh Story 使用引导"}>
     <style>{workbenchStyles}</style>
-    <h2>Oh Story 已加载</h2>
-    <p>直接在下方输入框说你想写什么，比如「写一篇 8000 字的重生复仇短篇」，或输入 <code>/story</code>、<code>/short-drama</code>、<code>/novel-to-game quick</code>、<code>/video-recap</code>。写出第一个创作文件后，小说、短剧、游戏、视频工作台会自动出现。</p>
-    <ol>
-      <li>不选文件夹也能开始：作品会写进 DSH 自动建立的「默认工作区 / Default workspace」。</li>
-      <li>想放进自己的作品文件夹：点击左侧「工作区 / Workspaces」旁的「添加工作区 / Add workspace」，在系统弹出的文件夹窗口里选择，再在下方「选择工作区 / Choose workspace」中选中它。</li>
-      <li>输入框右下角显示模型名就说明已配置好；没有模型时，在「设置 → 模型」填入 API Key。只查看已有作品无需 API Key。</li>
-    </ol>
+    <h2>{english ? "What will you write next?" : "接下来写什么？"}</h2>
+    {continueWriting}
+    <p>{english ? "Or start a new story in the message box below." : "也可以在下方输入框开始写新故事。"}</p>
+    <details>
+      <summary>{english ? "Commands and workspace settings" : "命令和工作区设置"}</summary>
+      <p><code>/story</code> · <code>/short-drama</code> · <code>/novel-to-game quick</code> · <code>/video-recap</code></p>
+      <ol>
+        <li>{english ? "New work is saved to the default workspace." : "新作品会保存到默认工作区。"}</li>
+        <li>{english ? "To use another folder, use Workspaces → Add workspace, then Choose workspace." : "要使用自己的目录，在「工作区」旁点「添加工作区」，然后在「选择工作区」中选中它。"}</li>
+        <li>{english ? "Configure a model in Settings → Models to chat. Reading existing work needs no API key." : "在「设置 → 模型」配置聊天模型。只查看已有作品无需 API Key。"}</li>
+      </ol>
+    </details>
   </section>;
 }
 
@@ -2067,7 +2076,7 @@ function WorkbenchWelcome() {
 }
 
 function WorkbenchSeat({ SessionProvider, renderSlot }: WorkbenchSeatProps) {
-  return <SessionProvider empty={() => <WorkbenchWelcome />}>{renderSlot("oh-story.workspace", {})}</SessionProvider>;
+  return <ContinueWriting.Provider value={renderSlot("oh-story.continue", {})}><SessionProvider empty={() => <WorkbenchWelcome />}>{renderSlot("oh-story.workspace", {})}</SessionProvider></ContinueWriting.Provider>;
 }
 
 function argsOf(block: ToolCallViewProps["block"]): Record<string, unknown> {
@@ -2118,7 +2127,7 @@ export function apply(context: ClientContext): void {
       name: "shell.overlay",
       id: "oh-story-workspace",
       order: -100,
-      children: { "oh-story.workspace": { kind: "single", scope: "session" } }
+      children: { "oh-story.continue": { kind: "single", scope: "root" }, "oh-story.workspace": { kind: "single", scope: "session" } }
     }, WorkbenchSeat);
     const disposeWorkbench = context.slots.register({
       name: "oh-story.workspace",

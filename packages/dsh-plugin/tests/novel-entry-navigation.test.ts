@@ -58,11 +58,14 @@ describe("native novel entry durable identity navigation", () => {
   });
   it("does not create while the host index is pending or refresh fails; allows later retry", async () => {
     const f = fixture(); f.catalog.ready = false;
-    await f.controller.open("/book");
-    expect(f.controller.getSnapshot().error).toMatch(/尚未加载/u);
+    const opening = f.controller.open("/book");
+    await ticks();
+    expect(f.controller.getSnapshot()).toMatchObject({ loading: true, busy: true, error: undefined });
+    f.controller.cancel(); await opening;
     expect(f.services.createSession).not.toHaveBeenCalled();
     f.catalog.ready = true; f.services.refreshCatalog.mockRejectedValueOnce(new Error("offline"));
     await f.controller.open("/book"); expect(f.services.createSession).not.toHaveBeenCalled();
+    expect(f.controller.getSnapshot().error).toMatch(/无法读取会话列表/u);
     await f.controller.open("/book"); expect(f.services.createSession).toHaveBeenCalledTimes(1);
   });
   it("waits for a delayed catalog baseline instead of duplicating its existing session", async () => {
@@ -70,7 +73,9 @@ describe("native novel entry durable identity navigation", () => {
     f.services.refreshCatalog.mockImplementationOnce(() => refresh.promise);
     const run = f.controller.open("/book"); await ticks();
     expect(f.services.createSession).not.toHaveBeenCalled();
-    f.rows.push({ id: "durable", cwd: "/book", updatedAt: 1 }); f.catalog.ready = true; refresh.resolve(); await run;
+    f.rows.push({ id: "durable", cwd: "/book", updatedAt: 1 }); refresh.resolve(); await ticks();
+    expect(f.services.openSession).not.toHaveBeenCalled();
+    f.catalog.ready = true; f.emit(); await run;
     expect(f.services.openSession).toHaveBeenCalledExactlyOnceWith("durable");
   });
   it("filters missing/foreign/child IDs and never trusts browser paths", async () => {
