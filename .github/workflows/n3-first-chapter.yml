@@ -89,9 +89,9 @@ jobs:
            await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
            await page.locator('.oh-story-welcome').waitFor();
            const edit=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();
+           await page.getByRole('dialog').waitFor({state:'detached'});
+           await page.getByRole('button',{name:/^(?:Choose workspace|选择工作区)$/u}).filter({hasText:/默认工作区|Default workspace/iu}).waitFor();
            await edit.fill(prompt);event('输入原句');
-           const id=await page.locator('[data-conversation-content][data-conversation-session]').first().getAttribute('data-conversation-session');
-           if(id)await rpc(origin,'session/selectModel',{request:{sessionId:id,provider:'deepseek-official',model:'deepseek-flash'}});
            const allow=page.getByRole('button',{name:/^(?:Allow once|允许一次)$/u});
            
            await page.evaluate(()=>{window.n3={};const observe=()=>{const s=window.n3;if(!s.start)return;const el=document.querySelector('.oh-story-split-surface[data-open="true"]');if(!el?.querySelector('.oh-story-editor')?.getBoundingClientRect().width)return;s.workbench??=performance.now()-s.start;const editor=el.querySelector('textarea.oh-story-editor, .oh-story-editor textarea');if((editor?.value??el.querySelector('.oh-story-markdown')?.textContent??'').includes('铜钟再次敲响'))s.chapter??=performance.now()-s.start};function frame(){observe();requestAnimationFrame(frame)}frame();document.addEventListener('click',e=>{if(!window.n3.start&&e.target.closest('button'))window.n3.start=performance.now()},{capture:true})});
