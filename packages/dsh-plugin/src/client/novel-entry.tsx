@@ -37,7 +37,7 @@ export function NovelEntry({ navigation }: { navigation: Navigation }) {
   </section>;
 }
 
-function ContinueBook({ navigation, openPanel }: { navigation: Navigation; openPanel(): void }) {
+function ContinueBook({ navigation, openPanel }: { navigation: Navigation; openPanel: () => void }) {
   const state = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot, navigation.getSnapshot);
   const book = state.recent[0];
   const english = !navigator.language.toLowerCase().startsWith("zh");

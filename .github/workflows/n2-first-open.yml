@@ -2,7 +2,7 @@ name: N2 first open
 on:
   push:
     branches: [codex/1202b20-n2-first-run]
-    paths: ['.github/workflows/n2-first-open.yml']
+    paths: ['.github/workflows/n2-first-open.yml', 'packages/dsh-plugin/src/client/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -105,7 +105,7 @@ jobs:
                     await shot.goto(url);
                     const notice=shot.getByRole("button",{name:/^(?:Continue|继续)$/u});
                     const guide=shot.locator(".oh-story-welcome");
-                    await Promise.race([notice.waitFor(),guide.waitFor()]);
+                    await notice.or(guide).first().waitFor();
                     if(await notice.isVisible())await notice.click();
                     await guide.waitFor();
                     await shot.screenshot({path:join(out,version+"-"+locale+"-"+width+".png")});
