@@ -10,11 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c9fca7add10b5420466f6d9ba3cac827a25213de
+          ref: 3b2049f178d8d853149c6487bf860ca2d0af5094
           path: before
       - uses: actions/checkout@v4
         with:
-          ref: eab0439d9b71315d0ecbbace9c22ffea16b6a01e
+          ref: 13915b6122951b34f99a337e5f46bb9000d65591
           path: after
       - uses: pnpm/action-setup@v4
         with:
