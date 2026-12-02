@@ -45,3 +45,17 @@ describe("narrow Chat entry", () => {
     expect(css("plugin.css")).not.toMatch(/\[data-oh-story-workbench="drama"\][^{]*oh-drama-workspace-actions[^{]*\{ display: none/u);
   });
 });
+
+describe("novel workbench language", () => {
+  it("uses the host selection even when the browser prefers Chinese", () => {
+    vi.stubGlobal("document", { documentElement: { lang: "en-US" } });
+    vi.stubGlobal("navigator", { language: "zh-CN" });
+    try {
+      const markup = renderToStaticMarkup(<WorkbenchModeTabs className="x" current="story" onSelect={vi.fn()} />);
+      expect(markup).toContain('aria-label="Writing workspace"');
+      for (const label of ["Novel", "Drama", "Game", "Video"]) expect(markup).toContain(`>${label}</button>`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import type { ReactNode } from "react";
 
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|\*[^*\n]+\*)/gu;
@@ -223,8 +224,8 @@ function Heading({ block, blockKey }: { readonly block: Extract<MarkdownBlock, {
 
 export function MarkdownPreview({ content, label }: { readonly content: string; readonly label: string }) {
   const parsed = parseMarkdownBlocks(content);
-  if (parsed.length === 0) return <div className="oh-story-markdown-empty">这个 Markdown 文件还是空的。</div>;
-  return <article className="oh-story-markdown" aria-label={`${label} 渲染预览`}>
+  if (parsed.length === 0) return <div className="oh-story-markdown-empty">{storyText("这个 Markdown 文件还是空的。", "This Markdown file is empty.")}</div>;
+  return <article className="oh-story-markdown" aria-label={`${label} ${storyText("渲染预览", "preview")}`}>
     {parsed.map((block, index) => {
       const key = `block-${String(index)}`;
       if (block.kind === "code") return <pre key={key}><code data-language={block.language}>{block.lines.join("\n")}</code></pre>;
@@ -232,7 +233,7 @@ export function MarkdownPreview({ content, label }: { readonly content: string; 
       if (block.kind === "quote") return <blockquote key={key}>{block.lines.map((line, lineIndex) => <p key={`${key}-${String(lineIndex)}`}>{inline(line, `${key}-${String(lineIndex)}`)}</p>)}</blockquote>;
       if (block.kind === "ul" || block.kind === "ol") {
         const items = block.items.map((item, itemIndex) => <li key={`${key}-${String(itemIndex)}`} className={item.checked === undefined ? undefined : "oh-story-task-item"}>
-          {item.checked === undefined ? null : <input type="checkbox" checked={item.checked} readOnly disabled aria-label={item.checked ? "已完成" : "未完成"} />}
+          {item.checked === undefined ? null : <input type="checkbox" checked={item.checked} readOnly disabled aria-label={item.checked ? storyText("已完成", "Completed") : storyText("未完成", "Incomplete")} />}
           {inline(item.text, `${key}-${String(itemIndex)}`)}
         </li>);
         return block.kind === "ul" ? <ul key={key}>{items}</ul> : <ol key={key} start={block.start}>{items}</ol>;

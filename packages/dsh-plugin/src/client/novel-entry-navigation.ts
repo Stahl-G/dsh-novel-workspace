@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import { chooseEntry, recentEntries, type EntryCatalog, type RecentMemory } from "./novel-entry-catalog.js";
 
 /** No manuscripts, transcripts or filesystem state are stored by the launcher. */
@@ -44,7 +45,7 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
     try {
       await Promise.all([services.refreshCatalog(), services.memory.refresh?.()]);
     } catch (cause) {
-      throw new Error("无法读取会话列表，请重新打开作品目录。", { cause });
+      throw new Error(storyText("无法读取会话列表，请重新打开作品目录。", "Could not read sessions. Reopen the book folder."), { cause });
     }
     if (!services.catalog().ready && !signal.aborted) {
       await new Promise<void>((resolve, reject) => {
@@ -54,7 +55,7 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
         const stop = services.subscribeCatalog(check);
         const timer = setTimeout(() => {
           cleanup();
-          reject(new Error("会话列表加载超时，请重新打开作品目录。"));
+          reject(new Error(storyText("会话列表加载超时，请重新打开作品目录。", "Loading sessions timed out. Reopen the book folder.")));
         }, 15000);
         const cleanup = () => { clearTimeout(timer); stop(); signal.removeEventListener("abort", finish); };
         signal.addEventListener("abort", finish, { once: true });
@@ -80,17 +81,17 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
     try {
       const input = providedPath === undefined ? await services.pickDirectory() : providedPath.trim();
       if (!current() || input === null) return;
-      if (!input) throw new Error("请填写作品目录。");
+      if (!input) throw new Error(storyText("请填写作品目录。", "Enter a book folder."));
       const path = await services.validateDirectory(input, navigation);
       if (!current()) return;
       await refresh(AbortSignal.any([pending.signal, navigation]));
       if (!current()) return;
-      if (expectedId !== undefined && !recentEntries(services.catalog(), services.memory.read(), (id) => services.memory.expectedPath(id)).some((entry) => entry.id === expectedId && entry.path === path)) throw new Error("该最近作品已失效，请重新选择目录。未新建会话。");
+      if (expectedId !== undefined && !recentEntries(services.catalog(), services.memory.read(), (id) => services.memory.expectedPath(id)).some((entry) => entry.id === expectedId && entry.path === path)) throw new Error(storyText("该最近作品已失效，请重新选择目录。未新建会话。", "This recent book is unavailable. Choose its folder again. No session was created."));
       let id = expectedId ?? chooseEntry(services.catalog(), path, services.memory.read());
       if (id === undefined) {
         // Never silently replace an existing but unsupported/migrating session.
         if (services.catalog().sessions.some((row) => row.cwd === path && !row.parentId && row.origin !== "subagent")) {
-          throw new Error("该作品的会话暂时不能恢复，请先在 DSH 会话列表处理。未新建会话。");
+          throw new Error(storyText("该作品的会话暂时不能恢复，请先在 DSH 会话列表处理。未新建会话。", "This book\u2019s session cannot be restored. Check the DSH session list. No session was created."));
         }
         let pending = creates.get(services.owner);
         if (!pending) { pending = new Map(); creates.set(services.owner, pending); }
@@ -105,7 +106,7 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
       }
       if (!current()) return;
       const row = services.catalog().sessions.find((entry) => entry.id === id);
-      if (!row || row.cwd !== path || row.parentId || row.origin === "subagent" || row.archived) throw new Error("会话目录已变化，请重新选择作品。未打开其他会话。");
+      if (!row || row.cwd !== path || row.parentId || row.origin === "subagent" || row.archived) throw new Error(storyText("会话目录已变化，请重新选择作品。未打开其他会话。", "The session folder changed. Choose the book again. No other session was opened."));
       await services.memory.write([id, ...services.memory.read().filter((value) => value !== id)], { id, path });
       if (!current()) return;
       services.openSession(id);

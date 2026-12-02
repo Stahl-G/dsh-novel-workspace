@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import { workbenchLabel, type WorkbenchMode } from "./file-activity.js";
 import { handleTabKey } from "./workbench-ui.js";
 
@@ -9,7 +10,7 @@ export function WorkbenchModeTabs({ className, current, onSelect }: {
   readonly current: WorkbenchMode;
   readonly onSelect: (mode: WorkbenchMode) => void;
 }) {
-  return <div className={className} role="tablist" aria-label="创作工作台">
+  return <div className={className} role="tablist" aria-label={storyText("创作工作台", "Writing workspace")} data-workbench-tabs>
     {WORKBENCH_MODES.map((mode) => <button
       type="button"
       role="tab"
@@ -18,6 +19,6 @@ export function WorkbenchModeTabs({ className, current, onSelect }: {
       tabIndex={mode === current ? 0 : -1}
       onKeyDown={(event) => { handleTabKey<WorkbenchMode>(event, WORKBENCH_MODES, current, onSelect); }}
       onClick={() => { onSelect(mode); }}
-    >{workbenchLabel(mode)}</button>)}
+    >{storyText(workbenchLabel(mode), { story: "Novel", drama: "Drama", game: "Game", video: "Video" }[mode])}</button>)}
   </div>;
 }
