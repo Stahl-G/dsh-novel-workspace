@@ -9,6 +9,9 @@ describe("manuscript counts", () => {
   it("counts mixed scripts with Chinese punctuation and heading text", () => {
     expect(manuscriptWords("# 雾到Pier九\n\nDon't stop，船来了。")).toBe(11);
     expect(manuscriptWords("你好,世界!")).toBe(6);
+    expect(manuscriptWords("“Two words”")).toBe(2);
+    expect(manuscriptWords("圆周率约3.14，增长了12.5%")).toBe(10);
+    expect(manuscriptWords("1,200 words")).toBe(2);
     expect(manuscriptWords("Hello world, this is a test.")).toBe(6);
     expect(manuscriptWords("# 第一场 潮声\n\n甲，乙。")).toBe(9);
     expect(manuscriptWords("——\n\n")).toBe(0);

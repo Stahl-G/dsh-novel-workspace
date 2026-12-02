@@ -9,11 +9,12 @@ export function manuscriptPath(path: string): boolean {
 /** Prose counts include Chinese punctuation and heading text. Markdown heading markers are syntax. */
 export function manuscriptWords(text: string): number {
   let individuallyCounted = 0;
-  const words = text.replace(/[\p{Script=Han}，。！？、：；“”「」《》（）〖〗…]|(?<=\p{Script=Han})[,.!?]|[,.!?](?=\p{Script=Han})/gu, () => {
+  const words = text.replace(/[\p{Script=Han}，。！？、：；「」《》（）〖〗]|(?<=\p{Script=Han})[,.!?“”…]|[,.!?“”…](?=\p{Script=Han})/gu, () => {
     individuallyCounted++;
     return " ";
   });
-  return individuallyCounted + (words.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)?.length ?? 0);
+  const joinedNumbers = words.replace(/(?<=\d)\.(?=\d)|(?<=\d),(?=\d{3}(?:\D|$))/gu, "");
+  return individuallyCounted + (joinedNumbers.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)?.length ?? 0);
 }
 
 /** Accept only positive integral quotas; decimal 万 is shifted exactly in base ten. */
