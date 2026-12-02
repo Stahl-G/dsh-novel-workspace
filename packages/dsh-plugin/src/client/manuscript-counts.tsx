@@ -16,8 +16,8 @@ type File = { path: string; version: string };
 type Count = { version: string; words: number };
 type Buffer = { content: string; source: string; version: string; saved: string };
 
-export function ManuscriptCounts({ sessionId, files, buffers, selected, limit, setLimit }: {
-  sessionId: string; files: readonly File[]; buffers: Readonly<Record<string, Buffer>>;
+export function ManuscriptCounts({ english, sessionId, files, buffers, selected, limit, setLimit }: {
+  english: boolean; sessionId: string; files: readonly File[]; buffers: Readonly<Record<string, Buffer>>;
   selected: string | undefined; limit: string; setLimit: (value: string) => void;
 }) {
   const scenes = useMemo(() => files.filter(file => manuscriptPath(file.path)), [files]);
@@ -42,7 +42,6 @@ export function ManuscriptCounts({ sessionId, files, buffers, selected, limit, s
     return () => controller.abort();
   }, [scenes, sessionId]);
   if (scenes.length === 0) return null;
-  const english = document.documentElement.lang.toLowerCase().startsWith("en");
   let total = 0;
   let complete = files.length < 1000;
   let scene: number | undefined;

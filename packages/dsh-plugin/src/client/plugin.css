@@ -1402,3 +1402,28 @@
 
 .oh-story-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .oh-story-counts input { width: 7ch; color: inherit; font: inherit; }
+.oh-story-compact-controls { display: none; }
+
+/* In a compact novel workspace the editor owns the column. The existing
+   launcher returns from native Chat, and the directory opens over the page. */
+[data-conversation-scroll][data-oh-story-workbench="story"][data-oh-story-layout="compact"]:has(.oh-story-split-surface[data-open="true"]) {
+  grid-template-columns: minmax(0, 1fr);
+  scrollbar-gutter: auto;
+}
+[data-oh-story-workbench="story"][data-oh-story-layout="compact"]:has(.oh-story-split-surface[data-open="true"]) > [data-composer-seat],
+[data-oh-story-workbench="story"][data-oh-story-layout="compact"]:has(.oh-story-split-surface[data-open="true"]) > [data-slot="conversation.session"] > :not(.oh-story-split-surface),
+[data-oh-story-layout="compact"] [data-workbench="story"][data-story-files="closed"] > .oh-story-tree { display: none; }
+[data-oh-story-layout="compact"] [data-workbench="story"] > .oh-story-editor { grid-column: 1; }
+[data-oh-story-layout="compact"] [data-workbench="story"] > .oh-story-editor > header {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-inline: 8px;
+}
+[data-oh-story-layout="compact"] [data-workbench="story"] .oh-story-editor-actions { grid-column: 1 / -1; }
+[data-oh-story-layout="compact"] .oh-story-compact-controls { display: flex; gap: 4px; margin-inline-end: 8px; }
+[data-oh-story-layout="compact"] [data-workbench="story"] > .oh-story-tree {
+  position: absolute;
+  z-index: 10;
+  inset: 68px auto 0 0;
+  width: min(248px, 85%);
+  height: auto;
+}
