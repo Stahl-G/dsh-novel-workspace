@@ -113,7 +113,7 @@ jobs:
           if(!after&&trace.parsed!=='15000'){await field.fill('15000');await field.press('Tab')}
           if(after){await page.locator('[data-manuscript-remaining="'+(15000-total)+'"]').waitFor()}
           const id=await session();
-          const composer=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();await composer.fill(prompt);await page.getByRole('button',{name:/^(?:Send message|发送消息)$/u}).click();await page.getByText('Receipt N25 confirmed.',{exact:true}).waitFor();
+          const composer=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();await composer.fill(prompt);await page.getByRole('button',{name:/^(?:Send message|发送消息)$/u}).click();await page.getByRole('paragraph').filter({hasText:/^Receipt N25 confirmed\.$/}).waitFor();
           t=performance.now();await page.reload();await readCount.waitFor();trace.reload=performance.now()-t;trace.reloaded=await field.inputValue();if(await session()!==id)throw Error('reload changed session');
           const workspaceRow=page.getByRole('treeitem').filter({hasText:title}).first();await workspaceRow.hover();
           const newSession=page.getByRole('button',{name:zh?'在“'+title+'”中新建会话':'New session in '+title,exact:true});
