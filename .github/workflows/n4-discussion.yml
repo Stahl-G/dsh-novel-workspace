@@ -88,13 +88,18 @@ jobs:
            browser=await chromium.launch(process.env.N3_CHROME?{executablePath:process.env.N3_CHROME}:{channel:'chrome'});
            page=await browser.newPage({viewport:{width:Number(width),height:900},locale});page.on('pageerror',e=>(trace.errors??=[]).push(e.message));
            const blocked=label.endsWith('-blocked');
-           await page.goto(url);
            if(blocked){
-             await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).waitFor();
-             await page.route(origin+'/',async route=>{const response=await route.fetch({maxRedirects:0});await route.fulfill({response,headers:{...response.headers(),'permissions-policy':'clipboard-write=()'}})});
-             await page.goto(origin+'/');
+             const cdp=await page.context().newCDPSession(page);
+             cdp.on('Fetch.requestPaused',async e=>{
+               if(e.responseStatusCode===200){
+                 const headers=(e.responseHeaders??[]).filter(h=>h.name.toLowerCase()!=='permissions-policy');
+                 headers.push({name:'Permissions-Policy',value:'clipboard-write=()'});
+                 await cdp.send('Fetch.continueResponse',{requestId:e.requestId,responseCode:e.responseStatusCode,responseHeaders:headers});
+               }else await cdp.send('Fetch.continueResponse',{requestId:e.requestId});
+             });
+             await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*',resourceType:'Document',requestStage:'Response'}]});
            }
-           await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
+           await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
            await page.locator('.oh-story-welcome').waitFor();
            const edit=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();
            await page.getByRole('dialog').waitFor({state:'detached'});
