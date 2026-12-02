@@ -1,25 +1,58 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { workbenchPreferenceStorage } from "./workbench-presence.js";
 import { endpoint } from "./workbench-ui.js";
 
 export function manuscriptPath(path: string): boolean {
   return path === "正文.md" || (path.startsWith("正文/") && /\.(?:md|txt)$/iu.test(path));
 }
 
-/** Count each Han character and each remaining word, including contractions. */
+/** Prose counts include Chinese punctuation and heading text. Markdown heading markers are syntax. */
 export function manuscriptWords(text: string): number {
-  let han = 0;
-  const words = text.replace(/\p{Script=Han}/gu, () => { han++; return " "; });
-  return han + (words.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)?.length ?? 0);
+  let individuallyCounted = 0;
+  const words = text.replace(/[\p{Script=Han}，。！？、：；“”「」《》（）〖〗…]|(?<=\p{Script=Han})[,.!?]|[,.!?](?=\p{Script=Han})/gu, () => {
+    individuallyCounted++;
+    return " ";
+  });
+  return individuallyCounted + (words.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu)?.length ?? 0);
+}
+
+/** Accept only positive integral quotas; decimal 万 is shifted exactly in base ten. */
+export function parseManuscriptLimit(raw: string): string | undefined {
+  const value = raw.normalize("NFKC").trim();
+  if (!value) return "";
+  const match = /^(\d+)(?:\.(\d+))?\s*(万)?\s*字?$/u.exec(value);
+  if (!match) return undefined;
+  const fraction = (match[2] ?? "").replace(/0+$/u, "");
+  const places = match[3] ? 4 : 0;
+  if (fraction.length > places) return undefined;
+  const number = Number((match[1] ?? "") + fraction.padEnd(places, "0"));
+  return number > 0 && Number.isSafeInteger(number) ? String(number) : undefined;
+}
+
+function readLimit(key: string): string {
+  try { return parseManuscriptLimit(workbenchPreferenceStorage()?.getItem(key) ?? "") ?? ""; }
+  catch { return ""; }
 }
 
 type File = { path: string; version: string };
 type Count = { version: string; words: number };
 type Buffer = { content: string; source: string; version: string; saved: string };
 
-export function ManuscriptCounts({ english, sessionId, files, buffers, selected, limit, setLimit }: {
-  english: boolean; sessionId: string; files: readonly File[]; buffers: Readonly<Record<string, Buffer>>;
-  selected: string | undefined; limit: string; setLimit: (value: string) => void;
+export function ManuscriptCounts({ english, sessionId, cwd, files, buffers, selected }: {
+  english: boolean; sessionId: string; cwd: string; files: readonly File[]; buffers: Readonly<Record<string, Buffer>>;
+  selected: string | undefined;
 }) {
+  const key = "oh-story.manuscript-limit." + cwd;
+  const [limit, setLimit] = useState(() => readLimit(key));
+  const [draft, setDraft] = useState<string>();
+  const editLimit = (raw: string): void => {
+    setDraft(raw);
+    const parsed = parseManuscriptLimit(raw);
+    if (parsed === undefined) return;
+    setLimit(parsed);
+    try { workbenchPreferenceStorage()?.setItem(key, parsed); }
+    catch { /* Continue with the in-memory limit when browser storage is unavailable. */ }
+  };
   const scenes = useMemo(() => files.filter(file => manuscriptPath(file.path)), [files]);
   const cache = useRef(new Map<string, Count>());
   const [counts, setCounts] = useState<ReadonlyMap<string, Count>>(new Map());
@@ -56,9 +89,11 @@ export function ManuscriptCounts({ english, sessionId, files, buffers, selected,
   }
   const difference = Number(limit) - total;
   return <div className="oh-story-counts">
-    {scene !== undefined && <span data-scene-count={scene}>{english ? "Scene" : "本场"} {scene}</span>}
-    <span data-manuscript-total={complete ? total : undefined}>{english ? "Manuscript" : "全篇"} {complete ? total : failed || files.length >= 1000 ? "—" : "…"}</span>
-    <label>{english ? "Limit" : "上限"} <input type="number" min="1" step="1" value={limit} onChange={event => setLimit(event.currentTarget.value)} /></label>
-    {complete && Number.isSafeInteger(Number(limit)) && Number(limit) > 0 && <span>{difference < 0 ? (english ? "Over" : "超出") : (english ? "Remaining" : "剩余")} {Math.abs(difference)}</span>}
+    {scene !== undefined && <span data-scene-count={scene} title={english ? "Scene" : "本场"} aria-label={`${english ? "Scene" : "本场"} ${String(scene)}`}>{scene}</span>}
+    <span data-manuscript-total={complete ? total : undefined} title={english ? "Manuscript" : "全篇"} aria-label={english ? "Manuscript" : "全篇"}>{complete ? total : failed || files.length >= 1000 ? "—" : "…"}</span>
+    <input type="text" aria-label={english ? "Limit" : "上限"} title={english ? "Limit" : "上限"} value={draft ?? limit}
+      onChange={event => editLimit(event.currentTarget.value)} onBlur={() => setDraft(undefined)}
+      onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
+    {complete && limit !== "" && <span data-manuscript-remaining={difference} title={english ? "Remaining" : "剩余额度"} aria-label={english ? "Remaining" : "剩余额度"}>{difference}</span>}
   </div>;
 }

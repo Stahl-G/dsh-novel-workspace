@@ -708,7 +708,6 @@ function CreativeWorkbench({
   const expanded = useStore((memory) => memory.expanded);
   const setExpanded = actions.setExpanded;
   const [manualChatContext, setManualChatContext] = useState<string>();
-  const [manuscriptLimit, setManuscriptLimit] = useState("");
   const [contextCopyStatus, setContextCopyStatus] = useState<"copied" | "unavailable">();
   const [gameLoadAttempt, setGameLoadAttempt] = useState(0);
   const [gameReadErrors, setGameReadErrors] = useState<Readonly<Record<string, string>>>({});
@@ -1725,7 +1724,7 @@ function CreativeWorkbench({
           </button>}
         </div>
       </header>
-      {workbench === "story" && workspace && <ManuscriptCounts english={english} key={sessionId} sessionId={sessionId} files={workspace.files} buffers={buffers} selected={selected} limit={manuscriptLimit} setLimit={setManuscriptLimit} />}
+      {workbench === "story" && workspace && <ManuscriptCounts english={english} key={JSON.stringify([sessionId, workspace.cwd])} sessionId={sessionId} cwd={workspace.cwd} files={workspace.files} buffers={buffers} selected={selected} />}
       {activity !== undefined && activityPath !== undefined && activityPath === selected && <div className="oh-story-stream" data-stage={activity.stage} role="status" aria-live="polite">● {activity.stage === "running" ? storyText("Agent 正在应用修改", "Agent is applying changes") : storyText("Agent 正在生成文件内容", "Agent is writing")}</div>}
       {conflict !== undefined && <div className="oh-story-conflict" role="alert">
         <span>{conflict.message}</span>
