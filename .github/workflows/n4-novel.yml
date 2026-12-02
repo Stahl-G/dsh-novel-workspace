@@ -1,0 +1,191 @@
+name: N4 novel language and width
+on:
+  pull_request:
+    types: [opened]
+    paths: ['.github/workflows/n4-novel.yml']
+  push:
+    branches: [codex/1202b23-n4-english-narrow]
+    paths: ['.github/workflows/n4-novel.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event_name == 'push' || (github.head_ref == 'codex/1202b23-n4-english-narrow' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c9fca7add10b5420466f6d9ba3cac827a25213de
+          path: before
+      - uses: actions/checkout@v4
+        with:
+          ref: eab0439d9b71315d0ecbbace9c22ffea16b6a01e
+          path: after
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and verify
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          for v in before after; do
+            (cd "$v" && pnpm install --frozen-lockfile)
+            mkdir -p "$RUNNER_TEMP/pack/$v"
+            (cd "$v" && pnpm --filter kaitu-novel-workspace pack --pack-destination "$RUNNER_TEMP/pack/$v")
+          done
+          (cd after && pnpm verify)
+      - name: Install DSH 0.2.2-rc.4
+        run: |
+          mkdir -p "$RUNNER_TEMP/n3-host"
+          cd "$RUNNER_TEMP/n3-host"
+          echo '{"private":true,"dependencies":{"@deepseek-ai/dsh":"0.2.2-rc.4"}}' > package.json
+          printf '%s\n' 'packages: ["."]' 'nodeLinker: hoisted' 'allowBuilds:' "  '@deepseek-ai/dsh-subprocess-local': true" '  node-pty: true' '  koffi: true' "  '@google/genai': false" '  node-addon-require-builtin: false' '  protobufjs: false' > pnpm-workspace.yaml
+          pnpm install
+      - name: Alternate ten pairs in fresh homes
+        run: |
+          cat > after/scripts/n3-temp.mjs <<'N3_EOF'
+          import {spawn,spawnSync} from 'node:child_process';
+          import {mkdtemp,mkdir,rm,readFile,writeFile,readdir} from 'node:fs/promises';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {createServer} from 'node:http';
+          import {chromium} from '@playwright/test';
+          import {authorizeDsh,freePort,isolateFirstUseWorkspace,rpc,stopDshProcess} from './native-dsh-helpers.ts';
+          const [bin,archive,dir,label,width,locale]=process.argv.slice(2);
+          const root=await mkdtemp(join(tmpdir(),'n3-'));
+          const prompt=locale==='en-US'?'Write a short story about a returning astronomer and outline it.':'写一篇天文学家归来的短篇，并列出大纲。';
+          const chapter='# 第一章 归来\n\n铜钟再次敲响时，林舟记得上一次落雪的日子。';
+          const file='正文.md'; const outline='小节大纲.md'; const outlineText='# Orbit plan\n\nA telescope returns to the observatory.';
+          let resumed=false, requested=false;
+          const fixture=createServer(async(req,res)=>{
+           let raw='';for await(const chunk of req)raw+=chunk;
+           if(req.url?.endsWith('/v1/messages')!==true){res.writeHead(404).end();return}
+           const payload=JSON.parse(raw);
+           const result=payload.messages.some(m=>Array.isArray(m.content)&&m.content.some(b=>b.type==='tool_result'));
+           const turn=JSON.stringify(payload.messages).includes(prompt);
+           if(!turn){res.writeHead(422).end();return}
+           if(result)resumed=true;else requested=true;
+           res.writeHead(200,{'content-type':'text/event-stream'});
+           const emit=(type,data)=>res.write('event: '+type+'\ndata: '+JSON.stringify({type,...data})+'\n\n');
+           emit('message_start',{message:{id:'msg_'+crypto.randomUUID(),type:'message',role:'assistant',model:'fixture',content:[],stop_reason:null,usage:{input_tokens:12,output_tokens:0}}});
+           if(!result){
+             emit('content_block_start',{index:0,content_block:{type:'tool_use',id:'call_outline',name:'write',input:{}}});
+             emit('content_block_delta',{index:0,delta:{type:'input_json_delta',partial_json:JSON.stringify({file_path:outline,content:outlineText})}});
+             emit('content_block_stop',{index:0});
+           }
+           const index=result?0:1;
+           emit('content_block_start',{index,content_block:result?{type:'text',text:''}:{type:'tool_use',id:'call_n3',name:'write',input:{}}});
+           if(result)emit('content_block_delta',{index,delta:{type:'text_delta',text:'已写入合成第一章。'}});
+           else for(const s of JSON.stringify({file_path:file,content:chapter}).match(/.{1,12}/gu)){emit('content_block_delta',{index,delta:{type:'input_json_delta',partial_json:s}});await new Promise(r=>setTimeout(r,100))}
+           emit('content_block_stop',{index});emit('message_delta',{delta:{stop_reason:result?'end_turn':'tool_use',stop_sequence:null},usage:{output_tokens:20}});emit('message_stop',{});res.end();
+          });
+          await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
+          const origin='http://127.0.0.1:'+await freePort();
+          const env={PATH:process.env.PATH,HOME:root,DSH_HOME:join(root,'dsh'),DSH_AGENTS_HOME:join(root,'agents'),DSH_TELEMETRY_DISABLED:'1',DEEPSEEK_API_KEY:'synthetic-local',DEEPSEEK_BASE_URL:'http://127.0.0.1:'+fixture.address().port+'/anthropic'};
+          let browser,child,page;
+          const trace={label,width,locale,steps:[]};let t=performance.now();
+          const event=s=>trace.steps.push([s,Math.round(performance.now()-t)]);
+          try{
+           const install=spawnSync(process.execPath,[bin,'plugin','--profile','web','add',archive],{env,cwd:root,encoding:'utf8'});if(install.status!==0)throw Error(install.stderr+install.stdout);
+           await isolateFirstUseWorkspace(env.DSH_HOME,join(root,'documents'));
+           const logs=[]; child=spawn(process.execPath,[bin,'web','--no-open','--port',new URL(origin).port],{env,cwd:root});
+           for(const stream of [child.stdout,child.stderr])stream.on('data',c=>logs.push(String(c)));
+           const url=await authorizeDsh(origin,logs);
+           browser=await chromium.launch(process.env.N3_CHROME?{executablePath:process.env.N3_CHROME}:{channel:'chrome'});
+           page=await browser.newPage({viewport:{width:Number(width),height:900},locale});page.on('pageerror',e=>(trace.errors??=[]).push(e.message));
+           await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
+           await page.locator('.oh-story-welcome').waitFor();
+           const edit=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();
+           await page.getByRole('dialog').waitFor({state:'detached'});
+           await page.getByRole('button',{name:/^(?:Choose workspace|选择工作区)$/u}).filter({hasText:/默认工作区|Default workspace/iu}).waitFor();
+           await edit.fill(prompt);event('输入原句');
+           const allow=page.getByRole('button',{name:/^(?:Allow once|允许一次)$/u});
+           
+           await page.evaluate(()=>{window.n3={};const observe=()=>{const s=window.n3;if(!s.start)return;const el=document.querySelector('.oh-story-split-surface[data-open="true"]');if(!el?.querySelector('.oh-story-editor')?.getBoundingClientRect().width)return;s.workbench??=performance.now()-s.start;const editor=el.querySelector('textarea.oh-story-editor, .oh-story-editor textarea');if((editor?.value??el.querySelector('.oh-story-markdown')?.textContent??'').includes('铜钟再次敲响'))s.chapter??=performance.now()-s.start};function frame(){observe();requestAnimationFrame(frame)}frame();document.addEventListener('click',e=>{if(!window.n3.start&&e.target.closest('button'))window.n3.start=performance.now()},{capture:true})});
+           t=performance.now();await page.getByRole('button',{name:/^(?:Send message|发送消息)$/u}).click();event('发送');
+           const documents=join(root,'documents');const deadline=Date.now()+20000;while(Date.now()<deadline){if(await allow.isVisible()){await allow.click();event('允许一次')}if(trace.disk===undefined){const relative=(await readdir(documents,{recursive:true})).find(p=>p===file||p.endsWith('/'+file));if(relative&&await readFile(join(documents,relative),'utf8')===chapter)trace.disk=performance.now()-t}const state=await page.evaluate(()=>window.n3);if(resumed&&trace.disk!==undefined)break;await page.waitForTimeout(100)}
+           Object.assign(trace,await page.evaluate(()=>window.n3));delete trace.start;
+           trace.requested=requested;trace.resumed=resumed;
+           const paths=await readdir(join(root,'documents'),{recursive:true});const p=paths.find(p=>p===file||p.endsWith('/'+file));trace.saved=p?await readFile(join(root,'documents',p),'utf8')===chapter:false;
+           if(!trace.saved||!resumed)throw Error('native write incomplete');
+           const editor=page.locator('.oh-story-editor');
+           const directory=page.locator('.oh-story-compact-controls button').first();
+           const choose=async path=>{
+             if(await directory.isVisible()&&await directory.getAttribute('aria-expanded')!=='true')await directory.click();
+             const row=page.locator('.oh-story-tree button').filter({hasText:path}).first();
+             if(!await row.isVisible())await page.locator('.oh-story-file-group > summary').first().click();
+             await row.click();
+           };
+           await choose(file);
+           await editor.getByText('铜钟再次敲响时，林舟记得上一次落雪的日子。',{exact:false}).or(editor.locator('textarea')).first().waitFor();
+           trace.hostLanguage=await page.locator('html').getAttribute('lang');
+           trace.labels=[];
+           const capture=async()=>{
+             const found=await page.locator('.oh-story-split-surface').evaluate(root=>{
+               const chinese=/[\p{Script=Han}]/u;
+               const out=[];
+               for(const el of root.querySelectorAll('button,summary,nav,[role=tablist],.oh-story-kind,.oh-story-stream,article')){
+                 if(el.closest('.oh-story-markdown')&&el.tagName!=='ARTICLE'||el.hasAttribute('data-file-path')||!el.getClientRects().length)continue;
+                 for(const t of [el.matches('button,summary,.oh-story-kind,.oh-story-stream')?el.innerText:'',el.getAttribute('title'),el.getAttribute('aria-label')]){
+                   const label=t?.replaceAll('正文.md','').replaceAll('小节大纲.md','').trim();
+                   if(label&&chinese.test(label))out.push(label);
+                 }
+               }
+               return out;
+             });
+             trace.labels=[...new Set([...trace.labels,...found])];
+           };
+           await mkdir(dir,{recursive:true});
+           for(const w of [1280,390]){
+             await page.setViewportSize({width:w,height:900});
+             await page.waitForFunction(w=>{const el=document.querySelector('[data-conversation-scroll][data-oh-story-layout]');return el&&(w===390?el.dataset.ohStoryLayout==='compact':el.dataset.ohStoryLayout!=='compact')},w);
+             trace['width'+w]=await editor.evaluate(el=>el.getBoundingClientRect().width);
+             await capture();
+             if(label.endsWith('-1')||label.endsWith('-2'))await page.screenshot({path:join(dir,label+'-'+w+'.png')});
+           }
+           const source=editor.getByRole('tab',{name:/^(?:Edit|编辑)$/u});
+           await source.click();
+           const draft=chapter+'\n\nAn observatory light came on.';
+           await editor.locator('textarea').fill(draft);await capture();
+           await editor.getByRole('button',{name:/^(?:Save|保存)$/u}).click();
+           await page.waitForFunction(()=>!document.querySelector('.oh-story-save'));
+           trace.editSaved=await readFile(join(documents,p),'utf8')===draft;
+           await choose(outline);
+           await page.waitForFunction(()=>document.querySelector('.oh-story-editor-path')?.textContent.includes('小节大纲.md'));
+           trace.outline=await editor.getByText('Orbit plan',{exact:false}).or(editor.locator('textarea')).first().isVisible();
+           if(!trace.outline){await editor.getByText('Orbit plan',{exact:false}).or(editor.locator('textarea')).first().waitFor();trace.outline=true}
+          }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
+          N3_EOF
+          mkdir -p "$RUNNER_TEMP/n4-results"
+          for n in $(seq 1 10); do
+            width=1280; locale=zh-CN
+            case "$n" in 2|4|6|8|10) locale=en-US;; esac
+            for v in before after; do
+              node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/"$v"/*.tgz "$RUNNER_TEMP/n4-results" "$v-$n" "$width" "$locale"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: n4-novel
+          path: ${{ runner.temp }}/n4-results
+      - name: Check all outcomes
+        run: |
+          python3 - <<'PY'
+          import glob,json,os
+          rows=[json.load(open(p)) for p in glob.glob(os.environ['RUNNER_TEMP']+'/n4-results/*.json')]
+          assert len(rows)==20
+          for r in rows:
+              print({k:v for k,v in r.items() if k!='screen'})
+          from statistics import median
+          from math import ceil
+          for version in ('before','after'):
+              subset=[r for r in rows if r['label'].startswith(version+'-')]
+              for key in ('width390','width1280'):
+                  samples=sorted(r[key] for r in subset if key in r)
+                  print(version,key,'n',len(samples),'median',median(samples) if samples else None,'p95',samples[ceil(.95*len(samples))-1] if samples else None)
+          assert all(r.get('outline') and r.get('editSaved') and r.get('saved') and not r.get('errors') and not r.get('failure') and (not r['label'].startswith('after') or r['width390']>300) and (not r['label'].startswith('after') or r['locale']!='en-US' or not r['labels']) for r in rows)
+          PY
