@@ -1,5 +1,8 @@
 name: N3 first chapter
 on:
+  pull_request:
+    types: [opened]
+    paths: ['.github/workflows/n3-first-chapter.yml']
   push:
     branches: [codex/1202b22-n3-first-chapter]
     paths: ['.github/workflows/n3-first-chapter.yml']
@@ -7,6 +10,7 @@ permissions:
   contents: read
 jobs:
   measure:
+    if: github.event_name == 'push' || (github.head_ref == 'codex/1202b22-n3-first-chapter' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
