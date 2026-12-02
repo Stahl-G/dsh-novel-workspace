@@ -128,8 +128,7 @@ jobs:
              if(!await row.isVisible())await page.locator('.oh-story-file-group > summary').first().click();
              await row.click();
            };
-           await choose(file);
-           await editor.getByText('铜钟再次敲响时，林舟记得上一次落雪的日子。',{exact:false}).or(editor.locator('textarea')).first().waitFor();
+           await page.waitForFunction(()=>{const ed=document.querySelector('.oh-story-editor');return (ed?.querySelector('textarea')?.value??ed?.querySelector('.oh-story-markdown')?.textContent??'').includes('铜钟再次敲响时，林舟记得上一次落雪的日子。')});
            trace.hostLanguage=await page.locator('html').getAttribute('lang');
            trace.labels=[];
            const capture=async()=>{
