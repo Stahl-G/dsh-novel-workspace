@@ -125,5 +125,12 @@ jobs:
           assert len(rows)==20
           for r in rows:
               print({k:v for k,v in r.items() if k!='screen'})
+          from statistics import median
+          from math import ceil
+          for version in ('before','after'):
+              subset=[r for r in rows if r['label'].startswith(version+'-')]
+              for key in ('workbench','chapter','disk'):
+                  samples=sorted(r[key] for r in subset if key in r)
+                  print(version,key,'n',len(samples),'median',median(samples) if samples else None,'p95',samples[ceil(.95*len(samples))-1] if samples else None)
           assert all(r.get('chapter') and r.get('workbench') and r.get('saved') and not r.get('errors') for r in rows)
           PY
