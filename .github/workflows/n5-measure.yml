@@ -10,11 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3b2049f178d8d853149c6487bf860ca2d0af5094
+          ref: 4263ed11de7552ad4b54bda0b626c45caed24c0f
           path: before
       - uses: actions/checkout@v4
         with:
-          ref: 44fda81b9896f008aa782f43379992aca49f87fb
+          ref: 75b01b28727cbaf7dd7b1f977081a49b773cee25
           path: after
       - uses: pnpm/action-setup@v4
         with:
@@ -138,8 +138,8 @@ jobs:
           if(await turn.getAttribute('aria-expanded')!=='true'){await turn.click();event('展开已完成过程')}
           const editRow=page.locator('[data-tool="edit"]').last();
           const disclosure=editRow.locator('[aria-expanded]').first();
-          if(await disclosure.getAttribute('aria-expanded')!=='true'){await disclosure.click();event('展开编辑明细')}
-          await page.waitForFunction(([before,after])=>{const row=[...document.querySelectorAll('[data-tool="edit"]')].at(-1);const text=row?.innerText??'';return text.includes(before)&&text.includes(after)},[old.trim().slice(0,32),chapter.trim().slice(-30)]);
+          if(await disclosure.getAttribute('aria-expanded')!=='true'){await disclosure.press('Enter');event('展开编辑明细')}
+          await page.waitForFunction(([before,after])=>{const row=[...document.querySelectorAll('[data-tool="edit"] [data-diff]')].at(-1);const text=row?.innerText??'';return text.includes(before)&&text.includes(after)},[old.trim().slice(0,32),chapter.trim().slice(-30)]);
           trace.diff=performance.now()-t;event('对照原段和新结尾');
           if(/-[12]$/.test(label))await page.screenshot({animations:'disabled',path:join(dir,label+'-diff.png')});
           if(await turn.getAttribute('aria-expanded')==='true')await turn.click();
