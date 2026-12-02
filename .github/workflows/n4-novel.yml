@@ -103,6 +103,7 @@ jobs:
                const toggle=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed]) [data-sidebar-toggle]');
                if(await toggle.count())await toggle.click();
                await page.locator('[data-sidebar-drawer][data-sidebar-collapsed]').waitFor({state:'attached'});
+               await page.locator('[data-sidebar-drawer] [data-sidebar-toggle]').waitFor({state:'hidden'});
              }else{
                await page.waitForFunction(()=>!document.querySelector('[data-sidebar-drawer]'));
                const toggle=page.locator('[data-sidebar-collapsed] [data-sidebar-toggle]');
@@ -153,7 +154,7 @@ jobs:
              await page.waitForFunction(()=>{const el=document.querySelector('.oh-story-editor');const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))});
              trace['width'+w]=await editor.evaluate(el=>el.getBoundingClientRect().width);
              await capture();
-             if(label.endsWith('-1')||label.endsWith('-2'))await page.screenshot({path:join(dir,label+'-'+w+'.png')});
+             if(label.endsWith('-1')||label.endsWith('-2'))await page.screenshot({animations:'disabled',path:join(dir,label+'-'+w+'.png')});
            }
            const source=editor.getByRole('tab',{name:/^(?:Edit|编辑)$/u});
            await source.click();
