@@ -87,6 +87,8 @@ jobs:
            const url=await authorizeDsh(origin,logs);
            browser=await chromium.launch(process.env.N3_CHROME?{executablePath:process.env.N3_CHROME}:{channel:'chrome'});
            page=await browser.newPage({viewport:{width:Number(width),height:900},locale});page.on('pageerror',e=>(trace.errors??=[]).push(e.message));
+           const blocked=label.endsWith('-blocked');
+           if(blocked)await page.route('**/*',async route=>{if(!route.request().isNavigationRequest())return route.continue();const response=await route.fetch();await route.fulfill({response,headers:{...response.headers(),'permissions-policy':'clipboard-write=()'}})});
            await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
            await page.locator('.oh-story-welcome').waitFor();
            const edit=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();
@@ -133,13 +135,16 @@ jobs:
            const selected=await panel.locator('pre').innerText();
            if(selected!=='我想做一段可以选择结局的故事，先聊聊玩家会经历什么。')throw Error('Selected text changed');
            await mkdir(dir,{recursive:true});const ctx=page.context();const copy=panel.getByRole('button',{name:en?'Copy discussion context':'复制讨论内容',exact:true});
+           if(!blocked){
            await ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin});
            await copy.click();
            await panel.getByText(en?'Copied. Paste into Chat to continue.':'已复制，可贴入 Chat 继续讨论。',{exact:true}).waitFor();
            if(await page.evaluate(()=>navigator.clipboard.readText())!==selected)throw Error('Clipboard bytes differ');
-           await ctx.grantPermissions([],{origin});
+           }else{
+           if(await page.evaluate(()=>document.featurePolicy.allowsFeature('clipboard-write')))throw Error('Clipboard policy missing');
            await copy.click();
            await panel.getByText(en?'Copy unavailable. Open the selected content to copy it manually.':'复制暂不可用，可展开选中内容手动复制。',{exact:true}).waitFor();
+           }
            if(await edit.evaluate(e=>e.value??e.textContent)!==draft)throw Error('Draft changed');
            await page.screenshot({animations:'disabled',path:join(dir,label+'.png')});
            await panel.getByRole('button',{name:en?'Close discussion context':'关闭讨论内容',exact:true}).click();
@@ -149,7 +154,9 @@ jobs:
           N3_EOF
           mkdir -p "$RUNNER_TEMP/n4-results"
           for locale in en-US zh-CN; do
-            node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/after/*.tgz "$RUNNER_TEMP/n4-results" "$locale" 1280 "$locale"
+            for policy in allowed blocked; do
+            node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/after/*.tgz "$RUNNER_TEMP/n4-results" "$locale-$policy" 1280 "$locale"
+            done
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -161,6 +168,7 @@ jobs:
           python3 - <<'PY'
           import json, os, pathlib
           for locale, host in [('en-US','en'), ('zh-CN','zh')]:
-              row=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'n4-results'/f'{locale}.json').read_text())
+            for policy in ['allowed','blocked']:
+              row=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'n4-results'/f'{locale}-{policy}.json').read_text())
               assert row.get('passed') and row['host'].startswith(host) and not row.get('errors'), row
           PY
