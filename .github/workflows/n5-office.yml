@@ -1,0 +1,50 @@
+name: N5 reference editor
+on:
+  push:
+    branches: [measure/1202b25-n5-count-limit]
+    paths: ['.github/workflows/n5-office.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare isolated Writer
+        run: |
+          mkdir -p "$RUNNER_TEMP/wps-home" "$RUNNER_TEMP/wps-evidence"
+          curl --fail --location --silent --show-error 'https://wdl1.pcfg.cache.wpscdn.com/wpsdl/wpsoffice/download/linux/wps-office.deb' -o "$RUNNER_TEMP/wps.deb"
+          dpkg-deb -f "$RUNNER_TEMP/wps.deb" Package Version Architecture
+          sudo apt-get update -qq
+          sudo apt-get install -y xdotool xvfb imagemagick fonts-noto-cjk tesseract-ocr x11-utils libglu1-mesa "$RUNNER_TEMP/wps.deb"
+      - name: Observe normal document and statistics UI
+        run: |
+          export HOME="$RUNNER_TEMP/wps-home"
+          export DISPLAY=:88
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          Xvfb :88 -screen 0 1280x900x24 >"$HOME/display.log" 2>&1 &
+          sleep 2
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path(os.environ['HOME'])
+          for k,s in {'zh':'甲，乙。','en':'One, two!','mixed':'甲，A boat。','heading':'第一场 潮声\n\n甲，乙。','marks':'，。！？'}.items():
+              (p/(k+'.txt')).write_text(s,encoding='utf-8-sig')
+          PY
+          wps "$HOME/zh.txt" > "$HOME/wps.log" 2>&1 &
+          sleep 8
+          for sample in zh en mixed heading marks; do
+            if [ "$sample" != zh ]; then wps "$HOME/$sample.txt" >> "$HOME/wps.log" 2>&1 & sleep 3; fi
+            xdotool key ctrl+shift+g
+            sleep 2
+            import -window root "$RUNNER_TEMP/wps-evidence/$sample.png"
+            echo "$sample"; xwininfo -root -tree | head -65 || true
+            tesseract "$RUNNER_TEMP/wps-evidence/$sample.png" stdout 2>/dev/null
+            xdotool key Escape
+          done
+          tail -20 "$HOME/wps.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wps-editor-evidence
+          path: ${{ runner.temp }}/wps-evidence
