@@ -134,16 +134,16 @@ jobs:
           await mkdir(dir,{recursive:true});
 
           await page.setViewportSize({width:1280,height:900});
-          const turn=page.locator('button[data-turn-process]').last();
-          if(await turn.getAttribute('aria-expanded')!=='true'){await turn.click();event('展开已完成过程')}
-          const editRow=page.locator('[data-tool="edit"]').last();
-          const disclosure=editRow.locator('[aria-expanded]').first();
-          if(await disclosure.getAttribute('aria-expanded')!=='true'){await disclosure.press('Enter');event('展开编辑明细')}
-          await page.waitForFunction(([before,after])=>{const row=[...document.querySelectorAll('[data-tool="edit"] [data-diff]')].at(-1);const text=row?.innerText??'';return text.includes(before)&&text.includes(after)},[old.trim().slice(0,32),chapter.trim().slice(-30)]);
-          trace.diff=performance.now()-t;event('对照原段和新结尾');
-          if(/-[12]$/.test(label))await page.screenshot({animations:'disabled',path:join(dir,label+'-diff.png')});
-          if(await turn.getAttribute('aria-expanded')==='true')await turn.click();
           if(/-[12]$/.test(label)){for(const w of [1280,390]){await page.setViewportSize({width:w,height:900});if(w===390){await page.locator('[data-sidebar-drawer]').waitFor({state:'attached'});const toggle=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed]) [data-sidebar-toggle]');if(await toggle.isVisible())await toggle.click();await page.locator('[data-sidebar-drawer] [data-sidebar-toggle]').waitFor({state:'hidden'})}await page.screenshot({animations:'disabled',path:join(dir,label+'-'+w+'.png')})}}
+          await page.setViewportSize({width:1280,height:900});
+          const detailStart=performance.now();
+          const aggregate=page.getByRole('button',{name:zh?'查看 '+file+' 的改动':'View changes to '+file,exact:true});
+          await aggregate.click();event('点击查看首场改动');
+          const markerOld=old.trim().slice(0,40),markerNew=chapter.trim().slice(-30);
+          await page.waitForFunction(([old,newTail])=>{const had=[...document.querySelectorAll('body *')].filter(el=>el.children.length===0 && el.getClientRects().length && !el.closest('.oh-story-editor,[hidden]'));const text=had.map(el=>el.textContent??'').join('');return text.includes(old)&&text.includes(newTail)},[markerOld,markerNew]);
+          trace.diff=performance.now()-detailStart;event('对照原段和新结尾');
+          if(/-[12]$/.test(label))await page.screenshot({animations:'disabled',path:join(dir,label+'-diff.png')});
+
           }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
           N3_EOF
           mkdir -p "$RUNNER_TEMP/n5-results"
