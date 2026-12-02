@@ -711,15 +711,15 @@ async function main(): Promise<void> {
     // the page loads. Wait for it instead of skipping a not-yet-mounted dialog.
     await firstRunPage.getByRole("button", { name: /^(?:Continue|继续)$/u }).click({ timeout: 20_000 });
     await firstRunPage.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
-    const welcome = firstRunPage.getByRole("region", { name: "Oh Story 使用引导" });
+    const welcome = firstRunPage.getByRole("region", { name: /^(?:Oh Story 使用引导|Writing guide)$/u });
     await welcome.waitFor({ state: "visible", timeout: 20_000 });
-    if (!(await welcome.innerText()).includes("Oh Story 已加载")) throw new Error("First launch did not explain how to open the workbench.");
+    if (!(await welcome.getByRole("button", { name: /^(?:打开作品|Open a book)$/u }).isVisible())) throw new Error("First launch did not explain how to open the workbench.");
     // Check compact layout on a separate page so resizing does not switch the
     // desktop page's sidebar into a drawer while fixture Sessions arrive.
     const compactFirstRunPage = await firstRunPage.context().newPage();
     await compactFirstRunPage.setViewportSize({ width: 500, height: 900 });
     await compactFirstRunPage.goto(dshTokenUrl, { waitUntil: "networkidle" });
-    const compactWelcome = compactFirstRunPage.getByRole("region", { name: "Oh Story 使用引导" });
+    const compactWelcome = compactFirstRunPage.getByRole("region", { name: /^(?:Oh Story 使用引导|Writing guide)$/u });
     await compactWelcome.waitFor({ state: "visible", timeout: 20_000 });
     const bounds = await compactWelcome.boundingBox();
     if (bounds === null || bounds.width <= 0 || bounds.x < 0 || bounds.x + bounds.width > 500) {
@@ -1258,7 +1258,7 @@ async function main(): Promise<void> {
       if (await page.locator(".oh-story-split-surface").count() !== 1) {
         throw new Error("Blank DSH Session did not mount the three-column workbench.");
       }
-      if (await page.getByRole("region", { name: "Oh Story 使用引导" }).count() !== 0) {
+      if (await page.getByRole("region", { name: /^(?:Oh Story 使用引导|Writing guide)$/u }).count() !== 0) {
         throw new Error("First-launch guide remained after entering a Session.");
       }
 

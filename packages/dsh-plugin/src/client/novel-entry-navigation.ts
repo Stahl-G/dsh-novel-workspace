@@ -16,6 +16,7 @@ export interface NovelEntryServices<Id extends string> {
 }
 export interface NovelEntryState<Id extends string> {
   readonly busy: boolean;
+  readonly loading: boolean;
   readonly warning?: string | undefined;
   readonly error: string | undefined;
   readonly recent: readonly { path: string; id: Id }[];
@@ -24,7 +25,7 @@ export interface NovelEntryState<Id extends string> {
 // single flight until settlement so remount/reselect cannot create a duplicate.
 const creates = new WeakMap<object, Map<string, Promise<string>>>();
 export function createNovelEntryNavigation<Id extends string>(services: NovelEntryServices<Id>) {
-  let state: NovelEntryState<Id> = { busy: false, error: undefined, recent: [] };
+  let state: NovelEntryState<Id> = { busy: false, loading: !services.catalog().ready, error: undefined, recent: [] };
   let generation = 0;
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -35,28 +36,54 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
   };
   const reconcile = () => {
     const catalog = services.catalog();
-    if (catalog.ready) update({ warning: services.memory.warning?.(), recent: recentEntries(catalog, services.memory.read(), (id) => services.memory.expectedPath(id)) });
+    if (catalog.ready) update({ loading: false, warning: services.memory.warning?.(), recent: recentEntries(catalog, services.memory.read(), (id) => services.memory.expectedPath(id)) });
   };
   const unsubscribe = services.subscribeCatalog(reconcile);
-  const refresh = async () => {
-    await Promise.all([services.refreshCatalog(), services.memory.refresh?.()]);
-    if (!services.catalog().ready) throw new Error("会话列表尚未加载，请稍后重试。未新建会话。");
-    reconcile();
+  let pending = new AbortController();
+  const refresh = async (signal: AbortSignal) => {
+    try {
+      await Promise.all([services.refreshCatalog(), services.memory.refresh?.()]);
+    } catch (cause) {
+      throw new Error("无法读取会话列表，请重新打开作品目录。", { cause });
+    }
+    if (!services.catalog().ready && !signal.aborted) {
+      await new Promise<void>((resolve, reject) => {
+        // The host publishes sessions and workspaces independently.
+        const finish = () => { cleanup(); resolve(); };
+        const check = () => { if (services.catalog().ready) finish(); };
+        const stop = services.subscribeCatalog(check);
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("会话列表加载超时，请重新打开作品目录。"));
+        }, 15000);
+        const cleanup = () => { clearTimeout(timer); stop(); signal.removeEventListener("abort", finish); };
+        signal.addEventListener("abort", finish, { once: true });
+        check();
+      });
+    }
+    if (!signal.aborted) reconcile();
   };
-  const cancel = () => { generation += 1; update({ busy: false, error: undefined }); };
+  const cancel = () => {
+    generation += 1;
+    pending.abort();
+    pending = new AbortController();
+    update({ busy: false, error: undefined });
+  };
   const open = async (providedPath?: string, expectedId?: Id): Promise<void> => {
     if (state.busy || disposed) return;
+    pending.abort();
+    pending = new AbortController();
     const own = ++generation;
     const navigation = services.beginNavigation();
     const current = () => !disposed && generation === own && !navigation.aborted;
-    update({ busy: true, error: undefined });
+    update({ busy: true, loading: !services.catalog().ready, error: undefined });
     try {
       const input = providedPath === undefined ? await services.pickDirectory() : providedPath.trim();
       if (!current() || input === null) return;
       if (!input) throw new Error("请填写作品目录。");
       const path = await services.validateDirectory(input, navigation);
       if (!current()) return;
-      await refresh();
+      await refresh(AbortSignal.any([pending.signal, navigation]));
       if (!current()) return;
       if (expectedId !== undefined && !recentEntries(services.catalog(), services.memory.read(), (id) => services.memory.expectedPath(id)).some((entry) => entry.id === expectedId && entry.path === path)) throw new Error("该最近作品已失效，请重新选择目录。未新建会话。");
       let id = expectedId ?? chooseEntry(services.catalog(), path, services.memory.read());
@@ -84,7 +111,7 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
       services.openSession(id);
       reconcile();
     } catch (error) {
-      if (current()) update({ error: error instanceof Error ? error.message : String(error) });
+      if (current()) update({ loading: false, error: error instanceof Error ? error.message : String(error) });
     } finally {
       if (generation === own) update({ busy: false });
     }
@@ -94,7 +121,7 @@ export function createNovelEntryNavigation<Id extends string>(services: NovelEnt
     getSnapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     open, cancel,
-    restore: async () => { const own = generation; try { await refresh(); } catch (error) { if (generation === own && !state.busy) update({ error: error instanceof Error ? error.message : String(error) }); } },
+    restore: async () => { const own = generation; try { await refresh(pending.signal); } catch (error) { if (generation === own && !state.busy) update({ loading: false, error: error instanceof Error ? error.message : String(error) }); } },
     dispose: () => { cancel(); disposed = true; unsubscribe(); listeners.clear(); }
   };
 }
