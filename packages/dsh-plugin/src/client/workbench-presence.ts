@@ -25,6 +25,11 @@ export function hasCreativeProject(workspace: WorkbenchWorkspace | undefined): b
     || workspace.games.length > 0;
 }
 
+/** Only a manuscript being written can introduce the novel layout before the first listing. */
+export function isManuscriptWrite({ activity, path }: { activity: { name: string }; path: string }): boolean {
+  return activity.name === "write" && (path === "正文.md" || (path.startsWith("正文/") && path.endsWith(".md")));
+}
+
 /** An explicit creator choice always wins over what the workspace happens to contain. */
 export function resolveWorkbenchOpen(preference: WorkbenchPreference | undefined, creativeProject: boolean): boolean {
   return preference === undefined ? creativeProject : preference === "open";
