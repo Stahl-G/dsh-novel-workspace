@@ -1,3 +1,4 @@
+import { storyText, useEnglish } from "./story-language.js";
 import type { Context } from "@deepseek-ai/cordis";
 import type { ISessions } from "@deepseek-ai/dsh-api-session-controller/client";
 import type { MainPanelId } from "@deepseek-ai/dsh-client-ui-layout/client";
@@ -17,19 +18,20 @@ type Navigation = ReturnType<typeof createNovelEntryNavigation<SessionId>>;
 /** Only a directory/session launcher. The upstream overlay remains the sole workbench. */
 export function NovelEntry({ navigation }: { navigation: Navigation }) {
   const state = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot, navigation.getSnapshot);
+  useEnglish();
   const [path, setPath] = useState("");
   useEffect(() => () => navigation.cancel(), [navigation]);
-  return <section data-kaitu-novel-entry aria-label="写作" style={{ padding: "32px", maxWidth: "840px", margin: "0 auto" }}>
-    <h1>写作</h1>
-    {state.recent.length > 0 && <nav aria-label="最近打开的作品" style={{ display: "grid", gap: "8px", marginTop: "24px" }}>
+  return <section data-kaitu-novel-entry aria-label={storyText("写作", "Writing")} style={{ padding: "32px", maxWidth: "840px", margin: "0 auto" }}>
+    <h1>{storyText("写作", "Writing")}</h1>
+    {state.recent.length > 0 && <nav aria-label={storyText("最近打开的作品", "Recent books")} style={{ display: "grid", gap: "8px", marginTop: "24px" }}>
       {state.recent.map((entry) => <button key={entry.path} title={entry.path} type="button" disabled={state.busy} onClick={() => { void navigation.open(entry.path, entry.id); }}>{entry.path.split(/[\\/]/u).filter(Boolean).at(-1) ?? entry.path}</button>)}
     </nav>}
-    {state.loading && <p role="status">正在加载会话列表…</p>}
-    <button type="button" disabled={state.busy} onClick={() => { void navigation.open(); }}>打开作品目录</button>
+    {state.loading && <p role="status">{storyText("正在加载会话列表…", "Loading sessions\u2026")}</p>}
+    <button type="button" disabled={state.busy} onClick={() => { void navigation.open(); }}>{storyText("打开作品目录", "Open book folder")}</button>
     <form style={{ display: "flex", gap: "8px", marginTop: "16px" }} onSubmit={(event) => { event.preventDefault(); void navigation.open(path); }}>
-      <input aria-label="作品目录路径" placeholder="或粘贴作品目录路径" value={path} onChange={(event) => setPath(event.target.value)} style={{ flex: 1, minWidth: 0 }} />
-      <button type="submit" disabled={state.busy || !path.trim()}>打开</button>
-      {state.busy && <button type="button" onClick={navigation.cancel}>取消</button>}
+      <input aria-label={storyText("作品目录路径", "Book folder path")} placeholder={storyText("或粘贴作品目录路径", "Or paste a book folder path")} value={path} onChange={(event) => setPath(event.target.value)} style={{ flex: 1, minWidth: 0 }} />
+      <button type="submit" disabled={state.busy || !path.trim()}>{storyText("打开", "Open")}</button>
+      {state.busy && <button type="button" onClick={navigation.cancel}>{storyText("取消", "Cancel")}</button>}
     </form>
     {state.warning && <p role="status">{state.warning}</p>}
     {state.error && <p role="alert">{state.error}</p>}
@@ -40,7 +42,7 @@ export function NovelEntry({ navigation }: { navigation: Navigation }) {
 function ContinueBook({ navigation, openPanel }: { navigation: Navigation; openPanel: () => void }) {
   const state = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot, navigation.getSnapshot);
   const book = state.recent[0];
-  const english = !navigator.language.toLowerCase().startsWith("zh");
+  const english = useEnglish();
   const title = book?.path.split(/[\\/]/u).filter(Boolean).at(-1);
   const label = title ? (english ? `Continue ${title}` : `继续写《${title}》`) : (english ? "Open a book" : "打开作品");
   return <button type="button" disabled={state.busy} onClick={() => {
@@ -111,8 +113,8 @@ export function registerNovelEntry(context: Context): void {
         name: "main", key: NOVEL_ENTRY_PANEL, inject: () => ({ navigation })
       }, NovelEntry));
       ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: NOVEL_ENTRY_PANEL, order: 25, label: () => "写作"
-      }, () => <span aria-hidden>书</span>));
+        name: "sidebar.panellist", id: NOVEL_ENTRY_PANEL, order: 25, label: () => storyText("写作", "Writing")
+      }, () => <span aria-hidden>▤</span>));
     }
   });
 }
