@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 /** What the out-of-band probe learned about the build the frame is showing. */
 export type PreviewProbeResult = "pending" | "ok" | "failed";
 
@@ -25,13 +26,13 @@ export interface GamePreviewStatus {
  */
 export function gamePreviewStatus(state: GamePreviewObservation): GamePreviewStatus {
   const failed = state.frameError || state.probe === "failed";
-  if (state.building) return { tone: "building", label: "Agent 正在更新游戏文件 · 当前预览保持不变" };
-  if (state.pending) return { tone: state.frameLoaded && !failed ? "ready" : "loading", label: "新版本已就绪 · 由你决定何时载入" };
-  if (failed) return { tone: "error", label: "预览载入失败 · 可重新载入" };
+  if (state.building) return { tone: "building", label: storyText("Agent 正在更新游戏文件 · 当前预览保持不变", "The agent is updating game files · The current preview stays open") };
+  if (state.pending) return { tone: state.frameLoaded && !failed ? "ready" : "loading", label: storyText("新版本已就绪 · 由你决定何时载入", "New version ready · Load it when you’re ready") };
+  if (failed) return { tone: "error", label: storyText("预览载入失败 · 可重新载入", "Preview failed to load · Reload to try again") };
   if (state.frameLoaded) {
-    return { tone: "ready", label: state.isolated ? "预览已载入" : "预览已载入 · 当前部署无法隔离来源，存档功能不可用" };
+    return { tone: "ready", label: state.isolated ? storyText("预览已载入", "Preview loaded") : storyText("预览已载入 · 当前部署无法隔离来源，存档功能不可用", "Preview loaded · Saves are unavailable because this deployment cannot isolate the preview origin") };
   }
-  return { tone: "loading", label: "正在载入预览…" };
+  return { tone: "loading", label: storyText("正在载入预览…", "Loading preview…") };
 }
 
 /**

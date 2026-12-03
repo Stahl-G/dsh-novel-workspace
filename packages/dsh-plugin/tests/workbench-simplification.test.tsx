@@ -5,6 +5,8 @@ import { GameDocuments, type GameDocumentEditor } from "../src/client/game-docum
 import { VideoStudio, type VideoProject } from "../src/client/video-studio.js";
 import { videoCanvasModel } from "../src/client/video-workspace-model.js";
 import { projectVideoNarrative } from "../src/video-narrative.js";
+import { productionCanvasNodes } from "../src/client/production-canvas-model.js";
+import { parseEpisodeProduction } from "../src/client/drama-production.js";
 import { gameRoot } from "../src/workspace-route.js";
 
 const editor: GameDocumentEditor = {
@@ -132,5 +134,28 @@ describe("game project roots", () => {
     expect(gameRoot("game-adaptations/金瓶梅 · 风月总账")).toBe(true);
     expect(gameRoot("game-adaptations/project/nested")).toBe(false);
     expect(gameRoot("game-adaptations/../正文")).toBe(false);
+  });
+});
+
+describe("host language across production workbenches", () => {
+  it("updates controls and retains authored titles when the host language changes", () => {
+    const host = { documentElement: { lang: "en-US" } };
+    vi.stubGlobal("document", host);
+    try {
+      const game = () => renderToStaticMarkup(<GameDocuments project={{ id: "letter", root: "game-adaptations/letter", title: "来信", previewReady: false, previewVersion: "missing" }} files={[]} editor={editor} onChat={vi.fn()} />);
+      const episode = "剧集/EP001";
+      const documents = { [`${episode}/剧本.md`]: "## SCENE-EP001-001 · 旅人归来\n合成正文。" };
+      const drama = () => productionCanvasNodes(parseEpisodeProduction(documents, episode), documents);
+      expect(game()).toContain('aria-label="Game design documents"');
+      expect(renderVideo(fullProject)).toContain('aria-label="Video project"');
+      expect(renderVideo(fullProject)).toContain(fullProject.title);
+      expect(drama()).toEqual(expect.arrayContaining([expect.objectContaining({ eyebrow: "Script scene" })]));
+      host.documentElement.lang = "zh-CN";
+      expect(game()).toContain('aria-label="游戏创作文稿"');
+      expect(renderVideo(fullProject)).toContain('aria-label="视频项目"');
+      expect(drama()).toEqual(expect.arrayContaining([expect.objectContaining({ eyebrow: "剧本场次" })]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import { useId, type ReactNode } from "react";
 import type { CanvasViewport } from "./canvas-viewport.js";
 import type { CanvasPoint } from "./production-runtime.js";
@@ -75,19 +76,19 @@ export function CreativeCanvas<Node extends CreativeCanvasNode>(props: CreativeC
     <div className="oh-game-canvas-toolbar">
       <div className="oh-game-canvas-help" id={helpId}>{props.helpText}</div>
       <div className="oh-game-canvas-controls">
-        <button type="button" aria-label="缩小画布" onClick={canvas.zoomOut}>−</button>
+        <button type="button" aria-label={storyText("缩小画布", "Zoom out")} onClick={canvas.zoomOut}>−</button>
         <span aria-live="polite">{Math.round(canvas.viewport.zoom * 100)}%</span>
-        <button type="button" aria-label="放大画布" onClick={canvas.zoomIn}>＋</button>
-        <button type="button" onClick={canvas.fitAll}>适应</button>
-        <button type="button" onClick={canvas.resetLayout}>复位</button>
+        <button type="button" aria-label={storyText("放大画布", "Zoom in")} onClick={canvas.zoomIn}>＋</button>
+        <button type="button" onClick={canvas.fitAll}>{storyText("适应", "Fit")}</button>
+        <button type="button" onClick={canvas.resetLayout}>{storyText("复位", "Reset")}</button>
       </div>
     </div>
     <div
       ref={canvas.viewportRef}
       className="oh-game-canvas-viewport"
       role="application"
-      aria-roledescription="无限画布"
-      aria-label={`${props.ariaLabel}视野`}
+      aria-roledescription={storyText("无限画布", "Infinite canvas")}
+      aria-label={storyText(`${props.ariaLabel}视野`, `${props.ariaLabel} viewport`)}
       aria-describedby={helpId}
       tabIndex={0}
       data-panning={canvas.panning || undefined}
@@ -135,6 +136,6 @@ export function CreativeCanvas<Node extends CreativeCanvasNode>(props: CreativeC
         </article>)}
       </div>
     </div>
-    {selectedNode !== undefined && <div className="oh-game-canvas-context" aria-live="polite"><span><small>已选中</small><strong>{selectedNode.title}</strong></span>{props.renderContextActions(selectedNode)}<button type="button" onClick={() => { props.onContinueInChat(selectedNode); }}>在 Chat 中继续</button></div>}
+    {selectedNode !== undefined && <div className="oh-game-canvas-context" aria-live="polite"><span><small>{storyText("已选中", "Selected")}</small><strong>{selectedNode.title}</strong></span>{props.renderContextActions(selectedNode)}<button type="button" onClick={() => { props.onContinueInChat(selectedNode); }}>{storyText("在 Chat 中继续", "Continue in Chat")}</button></div>}
   </section>;
 }
