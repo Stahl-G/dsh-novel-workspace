@@ -131,6 +131,7 @@ jobs:
            if(mode==='video'){
              const mediaDir=join(rootPath,'video-recaps/orbit/sources');await mkdir(mediaDir,{recursive:true});
              const ff=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=160x90:d=1','-c:v','libvpx-vp9',join(mediaDir,'orbit.webm')]);if(ff.status!==0)throw Error(String(ff.stderr));
+             await page.reload();
            }
            const surface=page.locator('.oh-story-split-surface[data-open="true"]');
            await surface.waitFor();const tab=surface.locator('[data-workbench-tabs]:visible').first().getByRole('tab',{name:{drama:/^(Drama|短剧)$/,game:/^(Game|游戏)$/,video:/^(Video|视频)$/}[mode]});await tab.click();
@@ -146,7 +147,7 @@ jobs:
              if(await row.isVisible())await row.click();
              const view=work.getByRole('tab',{name:/^(Preview|预览)$/}).first();if(await view.isVisible())await view.click();
            }
-           await work.getByText(/Fixture (scene|design|narration) at the observatory/).first().waitFor();
+           await work.locator('.oh-story-markdown:visible').getByText(/Fixture (scene|design|narration) at the observatory/).waitFor();
            trace.firstDocument=true;
            if(mode==='game'){await views.getByRole('tab',{name:/^(Play|试玩)$/}).click();await work.frameLocator('iframe').getByText('Orbit playtest').waitFor()}
            if(mode==='video'){await views.getByRole('tab',{name:/^(Preview|预览)$/}).click();await page.waitForFunction(()=>document.querySelector('.oh-video-player-stage video')?.readyState>=1)}
