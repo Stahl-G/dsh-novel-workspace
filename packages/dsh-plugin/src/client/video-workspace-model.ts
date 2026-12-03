@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import type { VideoNarrativeProjection, VideoNarrativeSegment, VideoTimeRange } from "../video-narrative.js";
 import type { VideoProjectSummary, VideoArtifactSummary } from "../video-project.js";
 import type { CreativeCanvasNode, CreativeCanvasEdge } from "./creative-canvas.js";
@@ -14,7 +15,7 @@ export function videoRange(range: { readonly start: number; readonly end: number
   return `${videoTime(range.start)}–${videoTime(range.end)}`;
 }
 export function videoDocumentTitle(artifact: VideoArtifactSummary): string {
-  return ({ "narration.json": "解说稿", "recap_story_plan.json": "故事与表达", "agent_narration_brief.md": "解说方向", "visual_audio_board.json": "画面与声音", "subtitles.srt": "字幕稿", "subtitles.ass": "字幕样式" } as Record<string, string>)[artifact.path.split("/").at(-1) ?? ""] ?? artifact.label;
+  return ({ "narration.json": storyText("解说稿", "Narration script"), "recap_story_plan.json": storyText("故事与表达", "Story and expression"), "agent_narration_brief.md": storyText("解说方向", "Narration direction"), "visual_audio_board.json": storyText("画面与声音", "Visuals and sound"), "subtitles.srt": storyText("字幕稿", "Subtitle script"), "subtitles.ass": storyText("字幕样式", "Subtitle style") } as Record<string, string>)[artifact.path.split("/").at(-1) ?? ""] ?? artifact.label;
 }
 export function videoCreativeDocuments(project: VideoProject): readonly VideoArtifactSummary[] {
   const order = ["narration.json", "recap_story_plan.json", "agent_narration_brief.md", "visual_audio_board.json", "subtitles.srt", "subtitles.ass"];
@@ -59,23 +60,23 @@ export function videoCanvasModel(project: VideoProject, narrative: VideoNarrativ
   const documents = videoCreativeDocuments(project).filter((file) => file.kind === "plan");
   const creative = narrative?.creative;
   for (const [index, file] of documents.entries()) nodes.push({
-    id: `document:${file.path}`, kind: "brief", title: videoDocumentTitle(file), eyebrow: "创作想法", path: file.path,
+    id: `document:${file.path}`, kind: "brief", title: videoDocumentTitle(file), eyebrow: storyText("创作想法", "Creative idea"), path: file.path,
     excerpt: index === 0 ? [creative?.dramaticQuestion, creative?.viewerPromise, creative?.spine, creative?.endingAftertaste].filter(Boolean).join("\n") : undefined,
     initial: { x: 50, y: 60 + index * 230 }, width: 292, height: 190
   });
   const source = project.previews.find((asset) => asset.role === "source");
-  if (source !== undefined) nodes.push({ id: "source", kind: "source", title: project.title, eyebrow: "原片", path: source.path, initial: { x: 50, y: 60 + documents.length * 230 }, width: 292, height: 282 });
+  if (source !== undefined) nodes.push({ id: "source", kind: "source", title: project.title, eyebrow: storyText("原片", "Source video"), path: source.path, initial: { x: 50, y: 60 + documents.length * 230 }, width: 292, height: 282 });
   for (const [index, segment] of (narrative?.segments ?? []).entries()) nodes.push({
-    id: `segment:${segment.id}`, kind: segment.kind === "original" ? "world" : "concept", title: segment.kind === "original" ? "留给原声" : `解说第 ${String((segment.index ?? index) + 1)} 段`,
-    eyebrow: `${narrative?.authoredClock === "unknown" ? "文稿时间" : "输出"} ${videoRange(segment.output)}`, excerpt: segment.text ?? "在这里听见原片的声音。", path: project.narrationPath, segment,
+    id: `segment:${segment.id}`, kind: segment.kind === "original" ? "world" : "concept", title: segment.kind === "original" ? storyText("留给原声", "Keep original audio") : storyText(`解说第 ${String((segment.index ?? index) + 1)} 段`, `Narration segment ${String((segment.index ?? index) + 1)}`),
+    eyebrow: `${narrative?.authoredClock === "unknown" ? storyText("文稿时间", "Script time") : storyText("输出", "Output")} ${videoRange(segment.output)}`, excerpt: segment.text ?? storyText("在这里听见原片的声音。", "Listen to the original audio here."), path: project.narrationPath, segment,
     initial: { x: 442 + index % 3 * 350, y: 60 + Math.floor(index / 3) * 240 }, width: 296, height: 200
   });
   const preview = project.previews.find((asset) => asset.role === "final") ?? project.previews.find((asset) => asset.role === "edited");
-  if (preview !== undefined) nodes.push({ id: "preview", kind: "preview", title: project.title, eyebrow: preview.role === "final" ? "可播放成片" : "剪后画面", path: preview.path, initial: { x: 792, y: 80 + Math.ceil((narrative?.segments.length ?? 0) / 3) * 240 }, width: 316, height: 282 });
+  if (preview !== undefined) nodes.push({ id: "preview", kind: "preview", title: project.title, eyebrow: preview.role === "final" ? storyText("可播放成片", "Playable final cut") : storyText("剪后画面", "Edited video"), path: preview.path, initial: { x: 792, y: 80 + Math.ceil((narrative?.segments.length ?? 0) / 3) * 240 }, width: 316, height: 282 });
   // Only evidence-backed source relationships. Chronological order is shown by times, not a forced pipeline.
   const edges: CreativeCanvasEdge[] = source === undefined || narrative?.authoredClock === "unknown" ? [] : nodes.flatMap((node) => {
     const span = node.segment === undefined ? undefined : videoSourceRange(project, node.segment, files);
-    return span === undefined ? [] : [{ from: "source", to: node.id, label: `原片 ${videoRange(span)}` }];
+    return span === undefined ? [] : [{ from: "source", to: node.id, label: storyText(`原片 ${videoRange(span)}`, `Source ${videoRange(span)}`) }];
   });
   return { nodes, edges };
 }

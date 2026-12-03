@@ -1,3 +1,4 @@
+import { storyText, useEnglish } from "./story-language.js";
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { DramaDocumentTarget, DramaEpisodeProduction } from "./drama-production.js";
 import { selectedVersionForTarget, type CanvasPoint, type ProductionJob, type ProductionMediaVersion } from "./production-runtime.js";
@@ -27,7 +28,8 @@ export interface ProductionCanvasProps {
 }
 
 export function ProductionCanvas(props: ProductionCanvasProps) {
-  const nodes = useMemo(() => productionCanvasNodes(props.production, props.documents), [props.production, props.documents]);
+  const english = useEnglish();
+  const nodes = useMemo(() => productionCanvasNodes(props.production, props.documents), [props.production, props.documents, english]);
   const edges = useMemo(
     () => productionCanvasEdges(props.production, new Set(nodes.map((node) => node.id))),
     [props.production, nodes]
@@ -56,23 +58,23 @@ export function ProductionCanvas(props: ProductionCanvasProps) {
   const selectedNode = nodes.find((node) => node.id === props.selectedId);
   const gridSize = 20 * canvas.viewport.zoom;
 
-  return <section className="oh-story-canvas-shell" aria-label="短剧故事与镜头无限画布">
+  return <section className="oh-story-canvas-shell" aria-label={storyText("短剧故事与镜头无限画布", "Drama story and shot canvas")}>
     <div className="oh-story-canvas-toolbar">
-      <div className="oh-story-canvas-help" id="oh-story-canvas-help">拖动空白处平移 · 滚轮缩放 · 方向键移动卡片 · 双击打开原文</div>
+      <div className="oh-story-canvas-help" id="oh-story-canvas-help">{storyText("拖动空白处平移 · 滚轮缩放 · 方向键移动卡片 · 双击打开原文", "Drag the background to pan · Scroll to zoom · Use arrow keys to move cards · Double-click to open the source")}</div>
       <div className="oh-story-canvas-controls">
-        <button type="button" aria-label="缩小画布" onClick={canvas.zoomOut}>−</button>
+        <button type="button" aria-label={storyText("缩小画布", "Zoom out")} onClick={canvas.zoomOut}>−</button>
         <span aria-live="polite">{Math.round(canvas.viewport.zoom * 100)}%</span>
-        <button type="button" aria-label="放大画布" onClick={canvas.zoomIn}>＋</button>
-        <button type="button" onClick={canvas.fitAll}>适应</button>
-        <button type="button" onClick={canvas.resetLayout}>复位</button>
+        <button type="button" aria-label={storyText("放大画布", "Zoom in")} onClick={canvas.zoomIn}>＋</button>
+        <button type="button" onClick={canvas.fitAll}>{storyText("适应", "Fit")}</button>
+        <button type="button" onClick={canvas.resetLayout}>{storyText("复位", "Reset")}</button>
       </div>
     </div>
     <div
       ref={canvas.viewportRef}
       className="oh-story-canvas-viewport"
       role="application"
-      aria-roledescription="无限画布"
-      aria-label="画布视野"
+      aria-roledescription={storyText("无限画布", "Infinite canvas")}
+      aria-label={storyText("画布视野", "Canvas viewport")}
       aria-describedby="oh-story-canvas-help"
       tabIndex={0}
       data-panning={canvas.panning || undefined}
@@ -121,9 +123,9 @@ export function ProductionCanvas(props: ProductionCanvasProps) {
       </div>
     </div>
     {selectedNode !== undefined && <div className="oh-story-canvas-context" aria-live="polite">
-      <div className="oh-story-canvas-context-copy"><small>已选中</small><strong>{selectedNode.title}</strong></div>
-      {selectedNode.target !== undefined && <button type="button" onClick={() => { navigate(selectedNode); }}>打开原文</button>}
-      {props.onContinueInChat !== undefined && <button type="button" onClick={() => { props.onContinueInChat?.(selectedNode.id); }}>在 Chat 中继续</button>}
+      <div className="oh-story-canvas-context-copy"><small>{storyText("已选中", "Selected")}</small><strong>{selectedNode.title}</strong></div>
+      {selectedNode.target !== undefined && <button type="button" onClick={() => { navigate(selectedNode); }}>{storyText("打开原文", "Open source")}</button>}
+      {props.onContinueInChat !== undefined && <button type="button" onClick={() => { props.onContinueInChat?.(selectedNode.id); }}>{storyText("在 Chat 中继续", "Continue in Chat")}</button>}
     </div>}
   </section>;
 }
@@ -149,8 +151,8 @@ function CanvasNodeCard(props: {
     className="oh-story-canvas-node"
     tabIndex={0}
     role="button"
-    aria-label={`${kindLabel(props.node.kind)} ${props.node.title}，${String(props.relations)} 条关系`}
-    title={`来源条目：${props.node.id}`}
+    aria-label={storyText(`${kindLabel(props.node.kind)} ${props.node.title}，${String(props.relations)} 条关系`, `${kindLabel(props.node.kind)} ${props.node.title}, ${String(props.relations)} connections`)}
+    title={storyText(`来源条目：${props.node.id}`, `Source entry: ${props.node.id}`)}
     aria-pressed={props.selected}
     data-node-type={props.node.kind}
     data-selected={props.selected || undefined}
@@ -160,27 +162,27 @@ function CanvasNodeCard(props: {
     onPointerDown={(event) => { props.onPointerDown(event, props.node.id); }}
     onDoubleClick={() => { props.onNavigate(props.node); }}
   >
-    <header className="oh-story-canvas-node-head"><div><small>{props.node.eyebrow}</small><strong>{props.node.title}</strong></div><span>{props.relations} 条关系</span></header>
+    <header className="oh-story-canvas-node-head"><div><small>{props.node.eyebrow}</small><strong>{props.node.title}</strong></div><span>{props.relations}{storyText(" 条关系", " connections")}</span></header>
     {props.node.kind !== "story" && <div className="oh-story-canvas-node-media">
       {selectedVersion === undefined
-        ? <div className="oh-story-canvas-node-placeholder" aria-hidden="true">{props.node.kind === "shot" ? "待准备画面" : "待准备素材"}</div>
+        ? <div className="oh-story-canvas-node-placeholder" aria-hidden="true">{props.node.kind === "shot" ? storyText("待准备画面", "Images needed") : storyText("待准备素材", "Assets needed")}</div>
         : <MediaPreview version={selectedVersion} interactive />}
     </div>}
     <div className="oh-story-canvas-node-copy">{props.node.description !== undefined && <p>{props.node.description}</p>}</div>
-    <div className="oh-story-canvas-node-meta"><span>{canvasNodeStatus(props.node, selectedVersion, props.job)}</span>{props.versions.length > 0 && <span>{props.versions.length} 个版本</span>}</div>
-    {props.versions.length > 1 && <div className="oh-story-canvas-node-versions" aria-label={`${props.node.title} 成果版本`}>{props.versions.map((version, index) => <button
+    <div className="oh-story-canvas-node-meta"><span>{canvasNodeStatus(props.node, selectedVersion, props.job)}</span>{props.versions.length > 0 && <span>{props.versions.length}{storyText(" 个版本", " versions")}</span>}</div>
+    {props.versions.length > 1 && <div className="oh-story-canvas-node-versions" aria-label={storyText(`${props.node.title} 成果版本`, `${props.node.title} versions`)}>{props.versions.map((version, index) => <button
       type="button"
       key={version.id}
-      aria-label={`选择 ${props.node.title} 版本 ${String(index + 1)}`}
+      aria-label={storyText(`选择 ${props.node.title} 版本 ${String(index + 1)}`, `Select ${props.node.title} version ${String(index + 1)}`)}
       aria-pressed={version.id === selectedVersion?.id}
       data-selected={version.id === selectedVersion?.id || undefined}
       onPointerDown={stopPointer}
       onClick={(event) => { event.stopPropagation(); props.onSelectionsChange?.({ ...props.selections, [props.node.id]: version.id }); }}
     ><MediaPreview version={version} /><span>V{String(index + 1)}</span></button>)}</div>}
     <footer className="oh-story-canvas-node-actions">
-      {props.node.prompt !== undefined && props.onPrepare !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); void props.onPrepare?.(props.node.id, "image", props.node.prompt!); }}>{props.node.kind === "shot" ? "准备关键帧" : "准备素材"}</button>}
-      {props.node.videoPrompt !== undefined && props.onPrepare !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); void props.onPrepare?.(props.node.id, "video", props.node.videoPrompt!); }}>准备视频</button>}
-      {selectedVersion?.path !== undefined && props.onOpenMedia !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); props.onOpenMedia?.(selectedVersion.path!); }}>打开文件</button>}
+      {props.node.prompt !== undefined && props.onPrepare !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); void props.onPrepare?.(props.node.id, "image", props.node.prompt!); }}>{props.node.kind === "shot" ? storyText("准备关键帧", "Prepare keyframe") : storyText("准备素材", "Prepare asset")}</button>}
+      {props.node.videoPrompt !== undefined && props.onPrepare !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); void props.onPrepare?.(props.node.id, "video", props.node.videoPrompt!); }}>{storyText("准备视频", "Prepare video")}</button>}
+      {selectedVersion?.path !== undefined && props.onOpenMedia !== undefined && <button type="button" onPointerDown={stopPointer} onClick={(event) => { event.stopPropagation(); props.onOpenMedia?.(selectedVersion.path!); }}>{storyText("打开文件", "Open file")}</button>}
     </footer>
   </article>;
 }
@@ -202,16 +204,16 @@ function MediaPreview({ version, interactive = false }: { readonly version: Prod
 
 export function canvasNodeStatus(node: ProductionCanvasNode, version: ProductionMediaVersion | undefined, job?: ProductionJob): string {
   if (job !== undefined) {
-    if (job.status === "awaiting_confirmation") return "等待确认";
-    if (job.status === "pending") return "等待生成";
-    if (job.status === "running") return "正在生成";
-    if (job.status === "dispatched_unknown") return "成果待核对";
-    if (job.status === "failed") return "生成失败，请查看记录";
-    if (job.status === "canceled") return "已停止生成";
+    if (job.status === "awaiting_confirmation") return storyText("等待确认", "Awaiting confirmation");
+    if (job.status === "pending") return storyText("等待生成", "Queued");
+    if (job.status === "running") return storyText("正在生成", "Generating");
+    if (job.status === "dispatched_unknown") return storyText("成果待核对", "Check result");
+    if (job.status === "failed") return storyText("生成失败，请查看记录", "Generation failed. See history.");
+    if (job.status === "canceled") return storyText("已停止生成", "Generation stopped");
   }
-  if (version !== undefined) return version.kind === "video" ? "已有视频" : "已有画面";
-  if (node.kind === "story") return "来自剧本";
-  return node.kind === "shot" ? "等待画面" : "等待素材";
+  if (version !== undefined) return version.kind === "video" ? storyText("已有视频", "Video available") : storyText("已有画面", "Image available");
+  if (node.kind === "story") return storyText("来自剧本", "From script");
+  return node.kind === "shot" ? storyText("等待画面", "Awaiting image") : storyText("等待素材", "Awaiting asset");
 }
 
 function readableNodes(nodes: readonly ProductionCanvasNode[]): ProductionCanvasNode[] {
@@ -223,9 +225,9 @@ function readableNodes(nodes: readonly ProductionCanvasNode[]): ProductionCanvas
 }
 
 function kindLabel(kind: ProductionCanvasNode["kind"]): string {
-  if (kind === "story") return "故事";
-  if (kind === "asset") return "人物与场景";
-  return "镜头";
+  if (kind === "story") return storyText("故事", "Story");
+  if (kind === "asset") return storyText("人物与场景", "Characters and scenes");
+  return storyText("镜头", "Shots");
 }
 
 function stopPointer(event: ReactPointerEvent<HTMLElement>) {

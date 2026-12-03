@@ -486,10 +486,10 @@ function GamePreview({ project, building, onDiscuss }: { readonly project: GameP
   const playable = lastPlayable.current;
   if (!playable.previewReady || playable.previewUrl === undefined) return <div className="oh-game-preview-empty">
     <span aria-hidden>◫</span>
-    <strong>还没有可试玩版本</strong>
-    <p>故事已经有了轮廓。可以继续完善创作设定，也可以先做一小段能玩的体验。</p>
-    <button type="button" onClick={onDiscuss}>和 AI 做一段试玩</button>
-    <div className="oh-game-prompt-example"><span>描述示例</span><q>把《作品名》改编成网页互动游戏，目标玩家是……，核心玩法是……，希望整体风格……</q></div>
+    <strong>{storyText("还没有可试玩版本", "No playable build yet")}</strong>
+    <p>{storyText("故事已经有了轮廓。可以继续完善创作设定，也可以先做一小段能玩的体验。", "The story is taking shape. Refine the design or create a short playable experience.")}</p>
+    <button type="button" onClick={onDiscuss}>{storyText("和 AI 做一段试玩", "Create a playable prototype with AI")}</button>
+    <div className="oh-game-prompt-example"><span>{storyText("描述示例", "Example brief")}</span><q>{storyText("把《作品名》改编成网页互动游戏，目标玩家是……，核心玩法是……，希望整体风格……", "Adapt [title] into an interactive web game. My audience is … The core mechanic is … The visual style is …")}</q></div>
   </div>;
   const preview = previewUrls(playable.previewUrl, loadedVersion, revision, globalThis.location.origin);
   const pending = project.previewReady && project.previewVersion !== loadedVersion;
@@ -523,23 +523,23 @@ function GamePreview({ project, building, onDiscuss }: { readonly project: GameP
     void shell.requestFullscreen().catch(() => { restoreFullscreenFocus.current = false; });
   };
   return <div ref={shellRef} className="oh-game-preview-shell" data-state={status.tone} data-device={device} data-update={pending && !building ? "pending" : undefined}>
-    {pending && !building && <div className="oh-game-new-version" role="status"><div><strong>新的试玩版本已准备好</strong><span>可以先玩完这里，再选择载入更新。</span></div><button type="button" onClick={reload}>载入新版本</button></div>}
+    {pending && !building && <div className="oh-game-new-version" role="status"><div><strong>{storyText("新的试玩版本已准备好", "New playable build ready")}</strong><span>{storyText("可以先玩完这里，再选择载入更新。", "Finish playing here before you load the update.")}</span></div><button type="button" onClick={reload}>{storyText("载入新版本", "Load new version")}</button></div>}
     <div className="oh-game-preview-status">
       <span className="oh-game-runtime-state" role="status" aria-live="polite" title={runtimeState}><i aria-hidden /><em>{runtimeState}</em></span>
       {/* In the status bar, not over the stage: a game's own corner controls stay visible. */}
-      <span className="oh-game-focus-hint" data-focused={focused || undefined}>{focused ? "游戏正在接收键鼠输入" : "点击画面进入试玩"}</span>
+      <span className="oh-game-focus-hint" data-focused={focused || undefined}>{focused ? storyText("游戏正在接收键鼠输入", "Game has keyboard and mouse focus") : storyText("点击画面进入试玩", "Click to play")}</span>
       <div>
-        <button type="button" className="oh-game-device" aria-label="桌面预览" aria-pressed={device === "desktop"} onClick={() => { setDevice("desktop"); }}><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><rect x="2" y="3" width="16" height="11" rx="1" /><path d="M10 14v3M6 17h8" /></svg></button>
-        <button type="button" className="oh-game-device" aria-label="手机预览" aria-pressed={device === "phone"} onClick={() => { setDevice("phone"); }}><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><rect x="6" y="2" width="8" height="16" rx="1" /><path d="M9 15h2" /></svg></button>
-        <button className="oh-game-reload" type="button" disabled={pending || building || !project.previewReady} title={pending ? "请通过载入新版本更新试玩" : undefined} onClick={refresh} aria-label="重新载入游戏"><span aria-hidden>↻</span><b>刷新</b></button>
-        <button ref={fullscreenButtonRef} type="button" onClick={fullscreen}>全屏试玩</button>
+        <button type="button" className="oh-game-device" aria-label={storyText("桌面预览", "Desktop preview")} aria-pressed={device === "desktop"} onClick={() => { setDevice("desktop"); }}><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><rect x="2" y="3" width="16" height="11" rx="1" /><path d="M10 14v3M6 17h8" /></svg></button>
+        <button type="button" className="oh-game-device" aria-label={storyText("手机预览", "Phone preview")} aria-pressed={device === "phone"} onClick={() => { setDevice("phone"); }}><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><rect x="6" y="2" width="8" height="16" rx="1" /><path d="M9 15h2" /></svg></button>
+        <button className="oh-game-reload" type="button" disabled={pending || building || !project.previewReady} title={pending ? storyText("请通过载入新版本更新试玩", "Load the new version to update the game") : undefined} onClick={refresh} aria-label={storyText("重新载入游戏", "Reload game")}><span aria-hidden>↻</span><b>{storyText("刷新", "Refresh")}</b></button>
+        <button ref={fullscreenButtonRef} type="button" onClick={fullscreen}>{storyText("全屏试玩", "Play fullscreen")}</button>
       </div>
     </div>
     <PreviewProbe href={preview.probeHref} onResult={(href, result) => { setProbe({ href, result }); }} />
     <iframe
       key={`${project.id}:${loadedVersion}:${String(revision)}`}
       src={preview.href}
-      title={`《${project.title}》可试玩预览`}
+      title={storyText(`《${project.title}》可试玩预览`, `Play ${project.title}`)}
       sandbox={preview.isolated
         ? "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
         : "allow-scripts allow-forms allow-modals allow-downloads"}
@@ -602,21 +602,21 @@ function GameStudio({ workspace, building, gameTab, gameProjectId, hidden, onGam
   };
   const documents = Object.fromEntries(Object.entries(editor.buffers).filter(([, value]) => value.missing !== true).map(([path, value]) => [path, value.content]));
   const canvasDocumentsReady = project === undefined || gameCreativeDocuments(project, workspace.files).every(({ path }) => editor.buffers[path] !== undefined || editor.errors[path] !== undefined);
-  const tabLabels = { preview: "试玩", canvas: "创作画布", design: "文稿" } as const;
+  const tabLabels = { preview: storyText("试玩", "Play"), canvas: storyText("创作画布", "Creative canvas"), design: storyText("文稿", "Documents") } as const;
   const tabs = ["preview", "canvas", "design"] as const;
   return <main ref={studioRef} id={paneId} className="oh-game-studio" role="tabpanel" aria-labelledby={labelledBy} hidden={hidden}>
     <header className="oh-game-toolbar">
-      <div className="oh-workbench-cluster"><WorkbenchModeTabs className="oh-game-mode-tabs" current="game" onSelect={onWorkbench} /><button className="oh-workbench-collapse" type="button" title="收起创作工作台" aria-label="收起创作工作台" onClick={onCollapse}>×</button></div>
-      <label className="oh-game-project" title="切换项目将重新载入试玩"><span>游戏项目</span><select aria-label="游戏项目；切换将重新载入试玩" value={project?.id ?? ""} onChange={(event) => { onGameProject(event.target.value); }}><option value="">新建游戏想法</option>{workspace.games.length > 0 && <optgroup label="我的项目">{workspace.games.map((item) => <option value={item.id} key={item.id}>{`我的项目 · ${item.title}`}</option>)}</optgroup>}</select></label>
-      <div className="oh-game-tabs" role="tablist" aria-label="游戏工作台">{tabs.map((tab) => <button key={tab} type="button" role="tab" tabIndex={gameTab === tab ? 0 : -1} aria-selected={gameTab === tab} id={`${tabsId}-${tab}-tab`} aria-controls={`${tabsId}-${tab}-panel`} onKeyDown={(event) => { handleTabKey(event, tabs, gameTab, selectTab); }} onClick={() => { selectTab(tab); }}>{tabLabels[tab]}</button>)}</div>
-      <div className="oh-game-toolbar-actions"><button type="button" className="oh-game-chat-toggle" aria-label={chatOpen ? "收起原生 Chat" : "展开原生 Chat"} aria-expanded={chatOpen} onClick={() => { onChatOpen(!chatOpen); }}>Chat</button></div>
+      <div className="oh-workbench-cluster"><WorkbenchModeTabs className="oh-game-mode-tabs" current="game" onSelect={onWorkbench} /><button className="oh-workbench-collapse" type="button" title={storyText("收起创作工作台", "Collapse workspace")} aria-label={storyText("收起创作工作台", "Collapse workspace")} onClick={onCollapse}>×</button></div>
+      <label className="oh-game-project" title={storyText("切换项目将重新载入试玩", "Switching projects reloads the game")}><span>{storyText("游戏项目", "Game project")}</span><select aria-label={storyText("游戏项目；切换将重新载入试玩", "Game project. Switching reloads the game")} value={project?.id ?? ""} onChange={(event) => { onGameProject(event.target.value); }}><option value="">{storyText("新建游戏想法", "New game idea")}</option>{workspace.games.length > 0 && <optgroup label={storyText("我的项目", "My projects")}>{workspace.games.map((item) => <option value={item.id} key={item.id}>{storyText(`我的项目 · ${item.title}`, `My project · ${item.title}`)}</option>)}</optgroup>}</select></label>
+      <div className="oh-game-tabs" role="tablist" aria-label={storyText("游戏工作台", "Game workspace")}>{tabs.map((tab) => <button key={tab} type="button" role="tab" tabIndex={gameTab === tab ? 0 : -1} aria-selected={gameTab === tab} id={`${tabsId}-${tab}-tab`} aria-controls={`${tabsId}-${tab}-panel`} onKeyDown={(event) => { handleTabKey(event, tabs, gameTab, selectTab); }} onClick={() => { selectTab(tab); }}>{tabLabels[tab]}</button>)}</div>
+      <div className="oh-game-toolbar-actions"><button type="button" className="oh-game-chat-toggle" aria-label={chatOpen ? storyText("收起原生 Chat", "Collapse native Chat") : storyText("展开原生 Chat", "Expand native Chat")} aria-expanded={chatOpen} onClick={() => { onChatOpen(!chatOpen); }}>Chat</button></div>
     </header>
-    {project === undefined ? <div className="oh-game-create-empty"><span aria-hidden>◫</span><small>一个故事，可以有很多种玩法</small><h2>把你的故事，变成能玩的世界。</h2><p>带来一部小说、一个人物，或者一个刚冒出来的念头。<br />先聊聊你希望玩家经历什么。</p><div><button type="button" onClick={() => { onContinueInChat("我想做一段可以选择结局的故事，先聊聊玩家会经历什么。"); }}>一段可以选择的故事</button><button type="button" onClick={() => { onContinueInChat("我想围绕小说里的人物做一款轻策略游戏，先和我讨论核心玩法。"); }}>围绕人物的轻策略</button><button type="button" onClick={() => { onContinueInChat("我想把小说里的地点做成可以探索的世界，先讨论可玩的体验。"); }}>可以探索的世界</button></div><button type="button" className="oh-game-primary" onClick={() => { onContinueInChat("我有一个游戏想法，想先聊聊故事和玩家的体验。"); }}>和 AI 讨论游戏想法</button></div>
+    {project === undefined ? <div className="oh-game-create-empty"><span aria-hidden>◫</span><small>{storyText("一个故事，可以有很多种玩法", "One story, many ways to play")}</small><h2>{storyText("把你的故事，变成能玩的世界。", "Turn your story into a playable world.")}</h2><p>{storyText("带来一部小说、一个人物，或者一个刚冒出来的念头。", "Start with a novel, a character or a new idea.")}<br />{storyText("先聊聊你希望玩家经历什么。", "What would you like your players to experience?")}</p><div><button type="button" onClick={() => { onContinueInChat(storyText("我想做一段可以选择结局的故事，先聊聊玩家会经历什么。", "I’d like to discuss a story where players choose the ending.")); }}>{storyText("一段可以选择的故事", "A story with choices")}</button><button type="button" onClick={() => { onContinueInChat(storyText("我想围绕小说里的人物做一款轻策略游戏，先和我讨论核心玩法。", "I’d like to discuss a light strategy game based on characters from my novel.")); }}>{storyText("围绕人物的轻策略", "Character-driven strategy")}</button><button type="button" onClick={() => { onContinueInChat(storyText("我想把小说里的地点做成可以探索的世界，先讨论可玩的体验。", "I’d like to turn places in my novel into a world players can explore.")); }}>{storyText("可以探索的世界", "A world to explore")}</button></div><button type="button" className="oh-game-primary" onClick={() => { onContinueInChat(storyText("我有一个游戏想法，想先聊聊故事和玩家的体验。", "I have a game idea and would like to discuss the story and player experience.")); }}>{storyText("和 AI 讨论游戏想法", "Discuss a game idea with AI")}</button></div>
       : <div className="oh-game-panels">
         <div className="oh-game-panel oh-game-play-panel" role="tabpanel" id={`${tabsId}-preview-panel`} aria-labelledby={`${tabsId}-preview-tab`} hidden={gameTab !== "preview"}>
-          <GamePreview key={project.id} project={project} building={building} onDiscuss={() => { onContinueInChat(`先把「${project.title}」做成一小段可以玩的体验，请先和我核对故事、玩法和范围。`); }} />
+          <GamePreview key={project.id} project={project} building={building} onDiscuss={() => { onContinueInChat(storyText(`先把「${project.title}」做成一小段可以玩的体验，请先和我核对故事、玩法和范围。`, `Let’s make a playable prototype of ${project.title}. Discuss the story, mechanics and scope with me first.`)); }} />
         </div>
-        <div className="oh-game-panel" role="tabpanel" id={`${tabsId}-canvas-panel`} aria-labelledby={`${tabsId}-canvas-tab`} hidden={gameTab !== "canvas"}>{canvasDocumentsReady ? <GameCanvas key={project.id} project={project} files={workspace.files} documents={documents} state={canvasByProject[project.id] ?? EMPTY_GAME_CANVAS} onChange={(value) => { onCanvasChange(project.id, value); }} onOpenDocument={(path) => { editor.onSelect(path); onGameTab("design"); editor.onMode("preview"); }} onContinueInChat={(title, path) => { onContinueInChat(`我想继续讨论「${title}」。${path === undefined ? "" : `文稿：${path}`} 请先和我讨论玩家体验，不直接开始制作。`); }} onPlay={() => { onGameTab("preview"); }} /> : <div className="oh-game-design-empty" role="status">正在整理创作画布…</div>}</div>
+        <div className="oh-game-panel" role="tabpanel" id={`${tabsId}-canvas-panel`} aria-labelledby={`${tabsId}-canvas-tab`} hidden={gameTab !== "canvas"}>{canvasDocumentsReady ? <GameCanvas key={project.id} project={project} files={workspace.files} documents={documents} state={canvasByProject[project.id] ?? EMPTY_GAME_CANVAS} onChange={(value) => { onCanvasChange(project.id, value); }} onOpenDocument={(path) => { editor.onSelect(path); onGameTab("design"); editor.onMode("preview"); }} onContinueInChat={(title, path) => { onContinueInChat(storyText(`我想继续讨论「${title}」。${path === undefined ? "" : storyText(`文稿：${path}`, `Document: ${path}`)} 请先和我讨论玩家体验，不直接开始制作。`, `I’d like to discuss ${title}. ${path === undefined ? "" : storyText(`文稿：${path}`, `Document: ${path}`)} Let’s talk about the player experience first.`)); }} onPlay={() => { onGameTab("preview"); }} /> : <div className="oh-game-design-empty" role="status">{storyText("正在整理创作画布…", "Preparing the creative canvas…")}</div>}</div>
         <div className="oh-game-panel" role="tabpanel" id={`${tabsId}-design-panel`} aria-labelledby={`${tabsId}-design-tab`} hidden={gameTab !== "design"}><GameDocuments project={project} files={workspace.files} editor={editor} onChat={onContinueInChat} /></div>
       </div>}
   </main>;
@@ -712,7 +712,7 @@ function CreativeWorkbench({
   const [gameLoadAttempt, setGameLoadAttempt] = useState(0);
   const [gameReadErrors, setGameReadErrors] = useState<Readonly<Record<string, string>>>({});
   const activeGame = gameProjectId === "" ? undefined : workspace?.games.find((project) => project.id === gameProjectId) ?? workspace?.games[0];
-  const gameDocuments = useMemo(() => activeGame === undefined ? [] : gameCreativeDocuments(activeGame, workspace?.files ?? []), [activeGame, workspace?.files]);
+  const gameDocuments = useMemo(() => activeGame === undefined ? [] : gameCreativeDocuments(activeGame, workspace?.files ?? []), [activeGame, workspace?.files, english]);
   const activeVideo = workspace?.videos.find((project) => project.id === videoProjectId) ?? workspace?.videos[0];
   const videoDocuments = useMemo(() => activeVideo === undefined ? [] : videoCreativeDocuments(activeVideo), [activeVideo]);
   const creativeDocuments = workbench === "video" ? videoDocuments : gameDocuments;
@@ -820,7 +820,7 @@ function CreativeWorkbench({
   })), [buffers, episodeDocumentPaths]);
   const episodeProduction = useMemo(
     () => episodeDirectory === undefined ? undefined : parseEpisodeProduction(episodeDocuments, episodeDirectory),
-    [episodeDirectory, episodeDocuments]
+    [episodeDirectory, episodeDocuments, english]
   );
   const productionLibrary = useMemo(() => (workspace?.files ?? []).flatMap((file): ProductionMediaVersion[] => {
     if (file.kind !== "media" || file.mimeType?.startsWith("audio/") === true) return [];
@@ -1482,8 +1482,8 @@ function CreativeWorkbench({
       title = resolved !== targetId || episodeProduction.targets.has(targetId) ? resolved : undefined;
     }
     const prompt = title === undefined
-      ? episodeDirectory === undefined ? "我想先讨论这部短剧的第一集，从故事和角色开始。" : undefined
-      : `我想继续调整 ${episodeDirectory?.split("/").at(-1) ?? "本集"} 的「${title}」。请先和我讨论思路，不生成任何素材。`;
+      ? episodeDirectory === undefined ? storyText("我想先讨论这部短剧的第一集，从故事和角色开始。", "I’d like to discuss the first episode, starting with the story and characters.") : undefined
+      : storyText(`我想继续调整 ${episodeDirectory?.split("/").at(-1) ?? storyText("本集", "This episode")} 的「${title}」。请先和我讨论思路，不生成任何素材。`, `I’d like to revise ${title} in ${episodeDirectory?.split("/").at(-1) ?? storyText("本集", "This episode")}. Discuss the idea before generating assets.`);
     focusContextInChat(prompt);
   };
   const continueGameInChat = (prompt: string): void => {
@@ -1538,8 +1538,8 @@ function CreativeWorkbench({
   const episodeDocumentsPending = episodeDocumentPaths.some((path) => buffers[path] === undefined && !activityPaths.has(path));
   const dramaProductionView = episodeProduction === undefined ? undefined : episodeDocumentsPending
     ? episodeLoadFailure !== undefined && episodeLoadFailure.episode === episodeDirectory
-      ? <div className="oh-story-empty" role="alert">暂时无法读取本集文稿：{episodeLoadFailure.message}<button type="button" onClick={() => { setEpisodeLoadAttempt((current) => current + 1); }}>重新读取</button></div>
-      : <div className="oh-story-empty" role="status">正在整理本集画布…</div>
+      ? <div className="oh-story-empty" role="alert">{storyText("暂时无法读取本集文稿：", "Could not read the episode documents:")}{episodeLoadFailure.message}<button type="button" onClick={() => { setEpisodeLoadAttempt((current) => current + 1); }}>{storyText("重新读取", "Reload")}</button></div>
+      : <div className="oh-story-empty" role="status">{storyText("正在整理本集画布…", "Preparing the episode canvas…")}</div>
     : <DramaProductionView
     sessionId={sessionId}
     production={episodeProduction}
@@ -1609,7 +1609,7 @@ function CreativeWorkbench({
         : storyText("复制暂不可用，可展开选中内容手动复制。", "Copy unavailable. Open the selected content to copy it manually.")}</p>}
       <details><summary>{storyText("查看选中内容", "View selected content")}</summary><pre>{manualChatContext}</pre></details>
     </aside>}
-    {(workbench === "game" || workbench === "video") && <div className="oh-game-mobile-switcher" role="tablist" aria-label={workbench === "game" ? "窄屏游戏工作台" : "窄屏视频工作台"}>
+    {(workbench === "game" || workbench === "video") && <div className="oh-game-mobile-switcher" role="tablist" aria-label={workbench === "game" ? storyText("窄屏游戏工作台", "Compact game workspace") : storyText("窄屏视频工作台", "Compact video workspace")}>
       {(["studio", "chat"] as const).map((pane) => <button
         type="button"
         role="tab"
@@ -1620,9 +1620,9 @@ function CreativeWorkbench({
         tabIndex={(workbench === "game" ? gamePane : videoPane) === pane ? 0 : -1}
         onKeyDown={(event) => { handleTabKey(event, ["studio", "chat"] as const, workbench === "game" ? gamePane : videoPane, (pane) => { if (workbench === "game") { setGamePane(pane); if (pane === "chat") actions.setGameChatOpen(true); } else { setVideoPane(pane); if (pane === "chat") actions.setVideoChatOpen(true); } }); }}
         onClick={() => { if (workbench === "game") { setGamePane(pane); if (pane === "chat") actions.setGameChatOpen(true); } else { setVideoPane(pane); if (pane === "chat") actions.setVideoChatOpen(true); } }}
-      >{pane === "studio" ? "制作" : "对话"}</button>)}
+      >{pane === "studio" ? storyText("制作", "Studio") : storyText("对话", "Chat")}</button>)}
     </div>}
-    {workbench === "game" && workspace === undefined && <main id={compactStudioId} className="oh-game-studio" role="tabpanel" aria-labelledby={`${compactTabsId}-studio-tab`}><div className="oh-game-design-empty">{error ?? "正在连接游戏工作台…"}</div></main>}
+    {workbench === "game" && workspace === undefined && <main id={compactStudioId} className="oh-game-studio" role="tabpanel" aria-labelledby={`${compactTabsId}-studio-tab`}><div className="oh-game-design-empty">{error ?? storyText("正在连接游戏工作台…", "Connecting to game workspace…")}</div></main>}
     {workspace !== undefined && gameStudioMounted && <GameStudio
           workspace={workspace}
           building={gameBuilding}
@@ -1642,7 +1642,7 @@ function CreativeWorkbench({
           onChatOpen={setGameChatVisible}
           onContinueInChat={continueGameInChat}
         />}
-    {workbench === "video" && workspace === undefined && <main id={compactVideoStudioId} className="oh-video-studio" role="tabpanel" aria-labelledby={`${compactTabsId}-studio-tab`}><div className="oh-video-preview-empty">{error ?? "正在连接视频工作台…"}</div></main>}
+    {workbench === "video" && workspace === undefined && <main id={compactVideoStudioId} className="oh-video-studio" role="tabpanel" aria-labelledby={`${compactTabsId}-studio-tab`}><div className="oh-video-preview-empty">{error ?? storyText("正在连接视频工作台…", "Connecting to video workspace…")}</div></main>}
     {workspace !== undefined && videoStudioMounted && <VideoStudio
           sessionId={sessionId}
           projects={workspace.videos}
@@ -1667,9 +1667,9 @@ function CreativeWorkbench({
     {workbench !== "game" && workbench !== "video" && <>
     {workbench === "drama" && <header className="oh-drama-workspace-toolbar">
       <div className="oh-drama-workspace-brand"><WorkbenchModeTabs className="oh-story-mode-tabs" current={workbench} onSelect={selectWorkbench} /></div>
-      <label className="oh-drama-episode-picker"><span>剧集</span><select aria-label="选择短剧剧集" value={episodeDirectory ?? ""} onChange={(event) => { actions.setDramaEpisode(event.target.value); actions.setDramaPane("canvas"); setProductionSection("canvas"); }}>{dramaEpisodes.length === 0 ? <option value="">还没有剧集</option> : dramaEpisodes.map((directory) => <option value={directory} key={directory}>{directory.split("/").at(-1)}</option>)}</select></label>
-      <div className="oh-drama-workspace-views" role="tablist" aria-label="短剧工作区">{(["canvas", "documents"] as const).map((pane) => <button type="button" role="tab" key={pane} aria-selected={dramaPane === pane} tabIndex={dramaPane === pane ? 0 : -1} onKeyDown={(event) => { handleTabKey(event, ["canvas", "documents"] as const, dramaPane, selectDramaPane); }} onClick={() => { selectDramaPane(pane); }}>{pane === "canvas" ? "制作" : "文稿"}</button>)}</div>
-      <div className="oh-drama-workspace-actions"><button type="button" aria-label={dramaFilesOpen ? "收起项目文稿" : "展开项目文稿"} aria-expanded={dramaFilesOpen} onClick={() => { actions.setDramaFilesOpen(!dramaFilesOpen); }}>文稿目录</button><button type="button" aria-label={dramaChatOpen ? "收起原生 Chat" : "展开原生 Chat"} aria-expanded={dramaChatOpen} onClick={() => { actions.setDramaChatOpen(!dramaChatOpen); }}>Chat</button><button type="button" aria-label={storyText("刷新项目文件", "Refresh project files")} onClick={reload}>↻</button><button type="button" aria-label={storyText("收起创作工作台", "Collapse writing workspace")} onClick={() => { applyWorkbenchPreference("closed"); }}>×</button></div>
+      <label className="oh-drama-episode-picker"><span>{storyText("剧集", "Episodes")}</span><select aria-label={storyText("选择短剧剧集", "Select a drama episode")} value={episodeDirectory ?? ""} onChange={(event) => { actions.setDramaEpisode(event.target.value); actions.setDramaPane("canvas"); setProductionSection("canvas"); }}>{dramaEpisodes.length === 0 ? <option value="">{storyText("还没有剧集", "No episodes yet")}</option> : dramaEpisodes.map((directory) => <option value={directory} key={directory}>{directory.split("/").at(-1)}</option>)}</select></label>
+      <div className="oh-drama-workspace-views" role="tablist" aria-label={storyText("短剧工作区", "Drama workspace")}>{(["canvas", "documents"] as const).map((pane) => <button type="button" role="tab" key={pane} aria-selected={dramaPane === pane} tabIndex={dramaPane === pane ? 0 : -1} onKeyDown={(event) => { handleTabKey(event, ["canvas", "documents"] as const, dramaPane, selectDramaPane); }} onClick={() => { selectDramaPane(pane); }}>{pane === "canvas" ? storyText("制作", "Studio") : storyText("文稿", "Documents")}</button>)}</div>
+      <div className="oh-drama-workspace-actions"><button type="button" aria-label={dramaFilesOpen ? storyText("收起项目文稿", "Collapse project documents") : storyText("展开项目文稿", "Expand project documents")} aria-expanded={dramaFilesOpen} onClick={() => { actions.setDramaFilesOpen(!dramaFilesOpen); }}>{storyText("文稿目录", "Document list")}</button><button type="button" aria-label={dramaChatOpen ? storyText("收起原生 Chat", "Collapse native Chat") : storyText("展开原生 Chat", "Expand native Chat")} aria-expanded={dramaChatOpen} onClick={() => { actions.setDramaChatOpen(!dramaChatOpen); }}>Chat</button><button type="button" aria-label={storyText("刷新项目文件", "Refresh project files")} onClick={reload}>↻</button><button type="button" aria-label={storyText("收起创作工作台", "Collapse writing workspace")} onClick={() => { applyWorkbenchPreference("closed"); }}>×</button></div>
     </header>}
     <aside className="oh-story-tree" aria-hidden={workbench === "drama" && !dramaFilesOpen || undefined}>
       <div className="oh-story-brand" hidden={workbench === "drama"}>
@@ -1686,7 +1686,7 @@ function CreativeWorkbench({
         {groups.map(([directory, files]) => {
           const groupOpen = selectedGroup === directory || expanded[directory] === true;
           return <details className="oh-story-file-group" key={directory} open={groupOpen} onToggle={(event) => { toggleGroup(directory, event.currentTarget.open); }}>
-            <summary>{directory === "短篇" ? storyText("短篇", "Short fiction") : directory}<span>{files.length}</span></summary>
+            <summary>{workbench === "drama" && directory === "项目" ? storyText("项目", "Project") : directory === "短篇" ? storyText("短篇", "Short fiction") : directory}<span>{files.length}</span></summary>
             <FileTreeNodes
               nodes={buildFileTree(files, directory)}
               depth={1}
@@ -1735,11 +1735,11 @@ function CreativeWorkbench({
       </div>}
       {fileError !== undefined && <div className="oh-story-error">{fileError}</div>}
       {dramaCanvasActive
-        ? dramaProductionView ?? <div className="oh-drama-empty-workspace"><strong>从第一集开始，让故事慢慢生长</strong><p>说说你想讲的故事，或把已有剧本交给 AI。人物、场景和镜头会在这里展开。</p><button type="button" onClick={() => { continueDramaInChat(); }}>和 AI 讨论第一集</button></div>
+        ? dramaProductionView ?? <div className="oh-drama-empty-workspace"><strong>{storyText("从第一集开始，让故事慢慢生长", "Start with the first episode")}</strong><p>{storyText("说说你想讲的故事，或把已有剧本交给 AI。人物、场景和镜头会在这里展开。", "Describe your story or share a script with AI. Characters, scenes and shots will appear here.")}</p><button type="button" onClick={() => { continueDramaInChat(); }}>{storyText("和 AI 讨论第一集", "Discuss the first episode with AI")}</button></div>
         : selected === undefined
         ? <div className="oh-story-empty">{workbench === "story"
             ? <>{english ? "No novel files yet. In Chat, run " : "当前 workspace 还没有小说文件。可在 Chat 中运行 "}<code>/story-setup</code>{english ? "." : "。"}</>
-            : <>当前 workspace 还没有短剧项目。可在右侧 Chat 中运行 <code>/short-drama</code>。</>}</div>
+            : <>{storyText("当前 workspace 还没有短剧项目。可在右侧 Chat 中运行 ", "No drama project yet. In Chat, run ")}<code>/short-drama</code>{storyText("。", ".")}</>}</div>
         : selectedMedia && selectedFile !== undefined
           ? <div className="oh-story-media-document">{selectedFile.mimeType?.startsWith("image/") === true
               ? <img src={endpoint("media", sessionId, selectedFile.path)} alt={selectedFile.path} />

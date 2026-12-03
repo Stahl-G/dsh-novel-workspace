@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import type { DramaDocumentTarget, DramaEpisodeProduction } from "./drama-production.js";
 import type { CanvasPoint } from "./production-runtime.js";
 
@@ -34,11 +35,11 @@ const ROW_GAP = 40;
 const GROUP_GAP = 180;
 
 const ASSET_LABEL = {
-  character: "人物参考",
-  scene: "场景参考",
-  prop: "道具参考",
-  state: "状态参考",
-  unknown: "视觉设定"
+  get character() { return storyText("人物参考", "Character reference"); },
+  get scene() { return storyText("场景参考", "Scene reference"); },
+  get prop() { return storyText("道具参考", "Prop reference"); },
+  get state() { return storyText("状态参考", "State reference"); },
+  get unknown() { return storyText("视觉设定", "Visual design"); }
 } as const;
 
 export function productionCanvasNodes(production: DramaEpisodeProduction, documents: Readonly<Record<string, string>> = {}): ProductionCanvasNode[] {
@@ -54,10 +55,10 @@ export function productionCanvasNodes(production: DramaEpisodeProduction, docume
     const excerpt = documentScene ?? storyExcerpt(target, documents);
     return {
       id,
-      title: excerpt?.title.replace(/^[A-Z0-9]+-SC\d+\s*[·｜|]?\s*/iu, "") || `场次 ${String(index + 1)}`,
+      title: excerpt?.title.replace(/^[A-Z0-9]+-SC\d+\s*[·｜|]?\s*/iu, "") || storyText(`场次 ${String(index + 1)}`, `Scene ${String(index + 1)}`),
       kind: "story" as const,
-      eyebrow: "剧本场次",
-      description: excerpt?.body ?? (related.length === 0 ? undefined : `延展为 ${String(related.length)} 个镜头`),
+      eyebrow: storyText("剧本场次", "Script scene"),
+      description: excerpt?.body ?? (related.length === 0 ? undefined : storyText(`延展为 ${String(related.length)} 个镜头`, `Leads to ${String(related.length)} shots`)),
       target
     };
   });
@@ -90,7 +91,7 @@ export function productionCanvasNodes(production: DramaEpisodeProduction, docume
     id: shot.id,
     title: shot.title,
     kind: "shot" as const,
-    eyebrow: `${String(index + 1).padStart(2, "0")} · 镜头${shot.durationSeconds === undefined ? "" : ` · ${String(shot.durationSeconds)}s`}`,
+    eyebrow: storyText(`${String(index + 1).padStart(2, "0")} · 镜头${shot.durationSeconds === undefined ? "" : ` · ${String(shot.durationSeconds)}s`}`, `${String(index + 1).padStart(2, "0")} · Shot${shot.durationSeconds === undefined ? "" : ` · ${String(shot.durationSeconds)}s`}`),
     description: shot.purpose ?? shot.shotSpec ?? shot.start,
     prompt: shot.keyframePrompt,
     videoPrompt: shot.motion?.prompt,
@@ -120,10 +121,10 @@ export function productionCanvasEdges(
   const edges: ProductionCanvasEdge[] = [];
   for (const [index, shot] of production.shots.entries()) {
     const stories = shot.sceneIds.length > 0 ? shot.sceneIds : shot.source === undefined ? [] : [shot.source];
-    for (const id of stories) if (nodeIds.has(id)) edges.push({ from: id, to: shot.id, kind: "story", label: "故事里的镜头" });
-    for (const id of shot.references) if (nodeIds.has(id)) edges.push({ from: id, to: shot.id, kind: "reference", label: "画面参考" });
+    for (const id of stories) if (nodeIds.has(id)) edges.push({ from: id, to: shot.id, kind: "story", label: storyText("故事里的镜头", "Story shots") });
+    for (const id of shot.references) if (nodeIds.has(id)) edges.push({ from: id, to: shot.id, kind: "reference", label: storyText("画面参考", "Visual reference") });
     const next = production.shots[index + 1];
-    if (next !== undefined) edges.push({ from: shot.id, to: next.id, kind: "sequence", label: "接着发生" });
+    if (next !== undefined) edges.push({ from: shot.id, to: next.id, kind: "sequence", label: storyText("接着发生", "Next") });
   }
   return uniqueBy(edges, (edge) => `${edge.kind}:${edge.from}:${edge.to}`);
 }

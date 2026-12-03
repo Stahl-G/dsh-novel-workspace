@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 import type { CanvasPoint } from "./production-runtime.js";
 import type { GameProject, GameWorkspaceFile } from "./game-workspace-types.js";
 
@@ -44,12 +45,12 @@ const PREVIEW_WIDTH = 316;
 const PREVIEW_HEIGHT = 208;
 
 export const KNOWN_CREATIVE_DOCUMENTS: readonly KnownCreativeDocument[] = [
-  { relativePath: "PRODUCT_BRIEF.md", title: "我们想做的游戏", kind: "brief", eyebrow: "创作方向", initial: { x: 80, y: 96 } },
-  { relativePath: "analysis/SOURCE_BIBLE.md", title: "原著与故事依据", kind: "source", eyebrow: "故事来源", initial: { x: 80, y: 342 } },
-  { relativePath: "concepts/CONCEPT.md", title: "玩家为什么想继续", kind: "concept", eyebrow: "核心构想", initial: { x: 80, y: 588 } },
-  { relativePath: "design/GAME_DESIGN.md", title: "选择与玩法", kind: "design", eyebrow: "游戏设计", initial: { x: 472, y: 342 } },
-  { relativePath: "design/ART_DIRECTION.md", title: "画面与氛围", kind: "art", eyebrow: "视觉表达", initial: { x: 864, y: 96 } },
-  { relativePath: "build/BUILD_BRIEF.md", title: "这一版想做什么", kind: "build", eyebrow: "试玩构想", initial: { x: 864, y: 342 } }
+  { relativePath: "PRODUCT_BRIEF.md", get title() { return storyText("我们想做的游戏", "The game we want to make"); }, kind: "brief", get eyebrow() { return storyText("创作方向", "Creative direction"); }, initial: { x: 80, y: 96 } },
+  { relativePath: "analysis/SOURCE_BIBLE.md", get title() { return storyText("原著与故事依据", "Source story and references"); }, kind: "source", get eyebrow() { return storyText("故事来源", "Story source"); }, initial: { x: 80, y: 342 } },
+  { relativePath: "concepts/CONCEPT.md", get title() { return storyText("玩家为什么想继续", "What keeps players playing"); }, kind: "concept", get eyebrow() { return storyText("核心构想", "Core concept"); }, initial: { x: 80, y: 588 } },
+  { relativePath: "design/GAME_DESIGN.md", get title() { return storyText("选择与玩法", "Choices and mechanics"); }, kind: "design", get eyebrow() { return storyText("游戏设计", "Game design"); }, initial: { x: 472, y: 342 } },
+  { relativePath: "design/ART_DIRECTION.md", get title() { return storyText("画面与氛围", "Art and atmosphere"); }, kind: "art", get eyebrow() { return storyText("视觉表达", "Visual direction"); }, initial: { x: 864, y: 96 } },
+  { relativePath: "build/BUILD_BRIEF.md", get title() { return storyText("这一版想做什么", "Goals for this build"); }, kind: "build", get eyebrow() { return storyText("试玩构想", "Playable prototype"); }, initial: { x: 864, y: 342 } }
 ] as const;
 
 /** Returns only known creative Markdown files that actually exist inside this project. */
@@ -90,7 +91,7 @@ export function gameCanvasNodes(project: GameProject, files: readonly GameWorksp
       id: `${design.id}:section:${section.kind}`,
       kind: section.kind,
       title: section.title,
-      eyebrow: section.kind === "character" ? "人物与关系" : "世界与场景",
+      eyebrow: section.kind === "character" ? storyText("人物与关系", "Characters and relationships") : storyText("世界与场景", "World and settings"),
       path: design.path,
       excerpt: section.excerpt,
       initial: section.kind === "character" ? { x: 864, y: 588 } : { x: 864, y: 834 },
@@ -101,8 +102,8 @@ export function gameCanvasNodes(project: GameProject, files: readonly GameWorksp
   if (project.previewReady) nodes.push({
     id: `game:${project.id}:preview`,
     kind: "preview",
-    title: project.title.trim() || "可试玩版本",
-    eyebrow: "可试玩版本",
+    title: project.title.trim() || storyText("可试玩版本", "Playable build"),
+    eyebrow: storyText("可试玩版本", "Playable build"),
     initial: { x: 1256, y: 342 },
     width: PREVIEW_WIDTH,
     height: PREVIEW_HEIGHT
@@ -114,14 +115,14 @@ export function gameCanvasNodes(project: GameProject, files: readonly GameWorksp
 export function gameCanvasEdges(nodes: readonly GameCanvasNode[]): GameCanvasEdge[] {
   const byKind = new Map(nodes.map((node) => [node.kind, node]));
   const candidates: readonly [GameCanvasNodeKind, GameCanvasNodeKind, string][] = [
-    ["source", "design", "故事与选择"],
-    ["brief", "design", "体验目标"],
-    ["concept", "design", "核心乐趣"],
-    ["design", "preview", "在这里玩起来"],
-    ["art", "preview", "画面与氛围"],
-    ["build", "preview", "这一版想调整"],
-    ["character", "preview", "和谁相遇"],
-    ["world", "preview", "在哪里探索"]
+    ["source", "design", storyText("故事与选择", "Story and choices")],
+    ["brief", "design", storyText("体验目标", "Player experience")],
+    ["concept", "design", storyText("核心乐趣", "Core appeal")],
+    ["design", "preview", storyText("在这里玩起来", "Play here")],
+    ["art", "preview", storyText("画面与氛围", "Art and atmosphere")],
+    ["build", "preview", storyText("这一版想调整", "Changes for this build")],
+    ["character", "preview", storyText("和谁相遇", "Who you meet")],
+    ["world", "preview", storyText("在哪里探索", "Where to explore")]
   ];
   return candidates.flatMap(([fromKind, toKind, label]) => {
     const from = byKind.get(fromKind);

@@ -1,3 +1,4 @@
+import { storyText } from "./story-language.js";
 export type ProductionJobKind = "image" | "video" | "composition";
 export type ProductionJobStatus = "awaiting_confirmation" | "pending" | "running" | "dispatched_unknown" | "succeeded" | "failed" | "canceled";
 
@@ -277,10 +278,10 @@ export function reconcileProductionJobs(
         // Assembly is local ffmpeg, so nothing was billed: a missing cut usually means edit_tool
         // check blocked the render, and those findings — not a billing warning — are what to show.
         error: outputs.length > 0
-          ? `DSH Turn 已结束，已发现 ${String(outputs.length)}/${String(job.expectedOutputs)} 项成果；请刷新核对剩余输出。`
+          ? storyText(`DSH Turn 已结束，已发现 ${String(outputs.length)}/${String(job.expectedOutputs)} 项成果；请刷新核对剩余输出。`, `DSH finished the turn. Found ${String(outputs.length)}/${String(job.expectedOutputs)} outputs. Refresh to check the rest.`)
           : job.kind === "composition"
-            ? "成片未生成：请在 Chat 查看 edit_tool check 的阻断项（未采用镜头理由、画幅/帧率不一致等），修正后再合成。"
-            : "DSH Turn 已结束，尚未发现关联成果。任务可能已派发，请先刷新成果，避免重复计费。"
+            ? storyText("成片未生成：请在 Chat 查看 edit_tool check 的阻断项（未采用镜头理由、画幅/帧率不一致等），修正后再合成。", "No final cut was generated. Review the edit_tool check findings in Chat, fix them and assemble again.")
+            : storyText("DSH Turn 已结束，尚未发现关联成果。任务可能已派发，请先刷新成果，避免重复计费。", "The DSH turn ended without a linked output. The job may have been dispatched. Refresh before submitting again to avoid duplicate charges.")
       };
     }
     if (outputs.length > 0) {
@@ -345,10 +346,10 @@ export function sequenceIssues(sequence: readonly ProductionSequenceItem[], vers
     const version = item.versionId === undefined ? undefined : versionById.get(item.versionId);
     if (version === undefined || (version.kind !== "video" && version.kind !== "image")) {
       issues.push(item.sourceVersionId === undefined
-        ? `${item.shotId} 缺少已选视频或关键帧素材`
-        : `${item.shotId} 显式选择的成片素材已不可用`);
+        ? storyText(`${item.shotId} 缺少已选视频或关键帧素材`, `${item.shotId} needs a selected video or keyframe`)
+        : storyText(`${item.shotId} 显式选择的成片素材已不可用`, `The selected asset for ${item.shotId} is unavailable`));
     }
-    else if (version.path === undefined) issues.push(`${item.shotId} 的${version.kind === "video" ? "视频" : "关键帧"}没有可供 DSH 读取的工作区路径`);
+    else if (version.path === undefined) issues.push(storyText(`${item.shotId} 的${version.kind === "video" ? "视频" : "关键帧"}没有可供 DSH 读取的工作区路径`, `The ${version.kind === "video" ? "video" : "keyframe"} for ${item.shotId} has no readable workspace path`));
   }
   return issues;
 }
