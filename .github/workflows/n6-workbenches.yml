@@ -31,6 +31,9 @@ jobs:
             mkdir -p "$RUNNER_TEMP/pack/$v"
             (cd "$v" && pnpm --filter kaitu-novel-workspace pack --pack-destination "$RUNNER_TEMP/pack/$v")
           done
+      - name: Verify candidate
+        working-directory: after
+        run: pnpm verify
       - name: Install DSH 0.2.2-rc.4
         run: |
           mkdir -p "$RUNNER_TEMP/n3-host"
@@ -191,7 +194,3 @@ jobs:
                   print('English labels', sorted({s for r in subset if r['locale']=='en-US' for s in r.get('labels',[])}))
           assert len(rows)==60 and all(r.get('firstDocument') and r.get('previewMs') and not r.get('failure') and (not r['label'].startswith('after-') or r['locale']!='en-US' or not r['labels']) for r in rows)
           PY
-      - name: Verify candidate
-        if: always()
-        working-directory: after
-        run: rm -f scripts/n3-temp.mjs && pnpm verify
