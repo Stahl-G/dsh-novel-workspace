@@ -1,0 +1,185 @@
+name: N5 punctuation and visible labels
+on:
+  push:
+    branches: [measure/1202b27-n5-punctuation]
+    paths: [".github/workflows/n5-count-b27.yml"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f5b845d6f9ab6192b902efbe2674f50130d6c198
+          path: before
+      - uses: actions/checkout@v4
+        with:
+          ref: f6873aad641a90e94dfa16b8eb6b24d99afd93fe
+          path: after
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and verify
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          for v in before after; do
+            (cd "$v" && pnpm install --frozen-lockfile)
+            mkdir -p "$RUNNER_TEMP/pack/$v"
+            (cd "$v" && pnpm --filter kaitu-novel-workspace pack --pack-destination "$RUNNER_TEMP/pack/$v")
+          done
+          (cd after && pnpm verify)
+      - name: Install DSH 0.2.2-rc.4
+        run: |
+          mkdir -p "$RUNNER_TEMP/n3-host"
+          cd "$RUNNER_TEMP/n3-host"
+          echo '{"private":true,"dependencies":{"@deepseek-ai/dsh":"0.2.2-rc.4"}}' > package.json
+          printf '%s\n' 'packages: ["."]' 'nodeLinker: hoisted' 'allowBuilds:' "  '@deepseek-ai/dsh-subprocess-local': true" '  node-pty: true' '  koffi: true' "  '@google/genai': false" '  node-addon-require-builtin: false' '  protobufjs: false' > pnpm-workspace.yaml
+          pnpm install
+      - name: Alternate ten pairs in fresh homes
+        run: |
+          cat > "$RUNNER_TEMP/n5-reference.py" <<'ORACLE'
+          from pathlib import Path
+          import sys, json, re
+          samples = ["她说：“潮回了。”","『灯』【岸】〔船〕～","潮——","……潮","甲·乙","‘回声’。","ＡＢ１２！","“‘潮。’”","海　——　岸","〔港〕……——·"]
+          english = ["“Low tide.”","The boat’s bell.","Wait — here.","… Quiet.","One · two.","‘Low tide’ again.","Full width: ＡＢ１２！","Then ‘still’ …","One　—　two.","Ten boats."]
+          def scene(n, zh):
+              if zh: return f"# 第{n}场 潮声\n\n" + ("甲，乙。海风起！灯亮？" * (115+5*n)) + samples[n-1]+"\n"
+              return f"# Scene {n} Tide\n\n" + ("One, two! The light returns. " * (260+10*n)) + english[n-1]+"\n"
+          def anchor(c):
+              return bool(c) and (0x4e00<=ord(c)<=0x9fff or 0x3001<=ord(c)<=0x303f or 0xff01<=ord(c)<=0xff5e)
+          def reference(s):
+              marks="“”‘’…—·"
+              total=0
+              residual=[]
+              for i,c in enumerate(s):
+                  counted=anchor(c)
+                  if c in marks:
+                      left=right=i
+                      while left>0 and s[left-1] in marks: left-=1
+                      while right+1<len(s) and s[right+1] in marks: right+=1
+                      counted=(left>0 and anchor(s[left-1])) or (right+1<len(s) and anchor(s[right+1]))
+                  if counted: total+=1
+                  residual.append(" " if counted else c)
+              return total+len(re.findall(r"[a-zA-Z0-9]+(?:['’][a-zA-Z0-9]+)*","".join(residual)))
+          if __name__=="__main__":
+              book=Path(sys.argv[2]); zh=sys.argv[3]=="zh-CN"
+              if sys.argv[1]=="generate":
+                  (book/"正文").mkdir(parents=True,exist_ok=True)
+                  for n in range(1,11):
+                      (book/"正文"/(("场" if zh else "Scene ")+f"{n:02}.md")).write_text(scene(n,zh))
+                  (book/"小节大纲.md").write_text("不计入的大纲" if zh else "Excluded outline")
+                  (book/"设定.md").write_text("不计入的笔记" if zh else "Excluded note")
+              else: print(json.dumps({p.name:reference(p.read_text()) for p in sorted((book/"正文").glob("*.md"))}))
+          ORACLE
+          cat > after/scripts/n3-temp.mjs <<'N3_EOF'
+          import {spawn,spawnSync} from 'node:child_process';
+          import {mkdtemp,mkdir,rm,readFile,writeFile,readdir} from 'node:fs/promises';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {createServer} from 'node:http';
+          import {chromium} from '@playwright/test';
+          import {authorizeDsh,freePort,isolateFirstUseWorkspace,rpc,stopDshProcess} from './native-dsh-helpers.ts';
+          const [bin,archive,dir,label,width,locale]=process.argv.slice(2);
+          const root=await mkdtemp(join(tmpdir(),'n3-'));
+          const zh=locale==='zh-CN';
+          const title=zh?'潮汐邮局':'Tide Post';
+          const book=join(root,'documents',title),other=join(root,'documents',zh?'另一作品':'Other Book');
+          const name=n=>(zh?'场':'Scene ')+String(n).padStart(2,'0')+'.md';
+          const prompt=zh?'确认收到这份合成文稿。':'Acknowledge the synthetic manuscript.';
+          const oraclePath=join(dir,'..','n5-reference.py');
+          for(const path of [book,other]){const generated=spawnSync('python3',[oraclePath,'generate',path,locale],{encoding:'utf8'});if(generated.status!==0)throw Error(generated.stderr)}
+          const oracle=spawnSync('python3',[oraclePath,'count',book,locale],{encoding:'utf8'});if(oracle.status!==0)throw Error(oracle.stderr);
+          const reference=JSON.parse(oracle.stdout);const total=Object.values(reference).reduce((a,b)=>a+b,0);
+          const fixture=createServer(async(req,res)=>{let raw='';for await(const chunk of req)raw+=chunk;if(!req.url?.endsWith('/v1/messages')||!raw.includes(prompt)){res.writeHead(422).end();return}res.writeHead(200,{'content-type':'text/event-stream'});const emit=(type,v)=>res.write('event: '+type+'\ndata: '+JSON.stringify({type,...v})+'\n\n');emit('message_start',{message:{id:'msg_'+crypto.randomUUID(),type:'message',role:'assistant',model:'fixture',content:[],stop_reason:null,usage:{input_tokens:5,output_tokens:0}}});emit('content_block_start',{index:0,content_block:{type:'text',text:''}});emit('content_block_delta',{index:0,delta:{type:'text_delta',text:'Receipt N25 confirmed.'}});emit('content_block_stop',{index:0});emit('message_delta',{delta:{stop_reason:'end_turn',stop_sequence:null},usage:{output_tokens:5}});emit('message_stop',{});res.end()});
+          await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
+          const origin='http://127.0.0.1:'+await freePort();
+          const env={PATH:process.env.PATH,HOME:root,DSH_HOME:join(root,'dsh'),DSH_AGENTS_HOME:join(root,'agents'),DSH_TELEMETRY_DISABLED:'1',DEEPSEEK_API_KEY:'synthetic-local',DEEPSEEK_BASE_URL:'http://127.0.0.1:'+fixture.address().port+'/anthropic'};
+          let browser,child,page;
+          const trace={label,width,locale,steps:[]};let t=performance.now();
+          const event=s=>trace.steps.push([s,Math.round(performance.now()-t)]);
+          try{
+           const install=spawnSync(process.execPath,[bin,'plugin','--profile','web','add',archive],{env,cwd:root,encoding:'utf8'});if(install.status!==0)throw Error(install.stderr+install.stdout);
+           await isolateFirstUseWorkspace(env.DSH_HOME,join(root,'documents'));
+           const logs=[]; child=spawn(process.execPath,[bin,'web','--no-open','--port',new URL(origin).port],{env,cwd:root});
+           for(const stream of [child.stdout,child.stderr])stream.on('data',c=>logs.push(String(c)));
+           const url=await authorizeDsh(origin,logs);
+           browser=await chromium.launch(process.env.N3_CHROME?{executablePath:process.env.N3_CHROME}:{channel:'chrome'});
+           page=await browser.newPage({viewport:{width:Number(width),height:900},locale});page.on('pageerror',e=>(trace.errors??=[]).push(e.message));
+           await page.goto(url);await page.getByRole('button',{name:/^(?:Continue|继续)$/u}).click();event('继续');
+           await page.locator('.oh-story-welcome').waitFor();
+          await page.getByRole('dialog').waitFor({state:'detached'});
+          await page.locator('.oh-story-welcome').getByRole('button',{name:/打开作品|Open a book/i}).click();
+          const panel=page.locator('[data-kaitu-novel-entry]');
+          const openBook=async path=>{await panel.locator('input').fill(path);await panel.locator('button[type=submit]').click()};
+          const after=label.startsWith('after');
+          const field=page.locator('.oh-story-counts input');
+          const readCount=page.locator('[data-manuscript-total]');
+          const session=()=>page.locator('main.oh-story-editor').evaluate(el=>el.closest('[data-conversation-session]').dataset.conversationSession);
+          t=performance.now();await openBook(book);await readCount.waitFor();trace.open=performance.now()-t;
+          trace.reference=reference;trace.total=Number(await readCount.getAttribute('data-manuscript-total'));trace.sceneCounts={};
+          for(let n=1;n<=10;n++){
+           const path='正文/'+name(n);
+           await page.locator('[data-file-path]').filter({hasText:name(n)}).click();
+           await page.waitForFunction(p=>document.querySelector('.oh-story-editor-path')?.getAttribute('title')===p,path);
+           await page.locator('[data-scene-count]').waitFor();
+           trace.sceneCounts[name(n)]=Number(await page.locator('[data-scene-count]').getAttribute('data-scene-count'));
+          }
+          trace.errorsInCount=Object.keys(reference).filter(k=>reference[k]!==trace.sceneCounts[k]).length;
+          await field.focus();await page.keyboard.insertText('1.5 万字');await field.press('Tab');trace.parsed=await field.inputValue();
+          if(!after&&trace.parsed!=='15000'){await field.fill('15000');await field.press('Tab')}
+          if(after){await page.locator('[data-manuscript-remaining="'+(15000-total)+'"]').waitFor()}
+          if(after){
+            const labels=page.locator('.oh-story-counts');
+            const check=async(quota)=>{await field.fill(String(quota));await field.press('Tab');const expected=quota<total?(zh?'超出':'Over'):(zh?'剩余':'Remaining');await labels.getByText(expected+' '+Math.abs(quota-total),{exact:true}).waitFor();const visible=await labels.innerText();for(const part of (zh?['本场','全篇','上限']:['Scene','Manuscript','Limit']))if(!visible.includes(part))throw Error('missing '+part)};
+            await check(1);await check(99999);await check(15000);
+          }
+          const id=await session();
+          const composer=page.locator('[data-composer-seat] textarea,[data-composer-seat] [contenteditable="true"]').first();await composer.fill(prompt);await page.getByRole('button',{name:/^(?:Send message|发送消息)$/u}).click();await page.getByRole('paragraph').filter({hasText:/^Receipt N25 confirmed\.$/}).waitFor();
+          t=performance.now();await page.reload();await readCount.waitFor();trace.reload=performance.now()-t;trace.reloaded=await field.inputValue();if(await session()!==id)throw Error('reload changed session');
+          const workspaceRow=page.getByRole('treeitem').filter({hasText:title}).first();await workspaceRow.hover();
+          const newSession=page.getByRole('button',{name:zh?'在“'+title+'”中新建会话':'New session in '+title,exact:true});
+          t=performance.now();await newSession.click();await page.waitForFunction(id=>{const ed=document.querySelector('main.oh-story-editor');return ed?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session')!==id&&ed?.querySelector('[data-manuscript-total]')},id);
+          trace.switch=performance.now()-t;trace.sameBook=await field.inputValue();trace.newId=await session()!==id;
+          const writing=page.getByRole('button',{name:/^(Writing|写作)$/});await writing.click();await openBook(other);await readCount.waitFor();trace.otherEmpty=await field.inputValue()==='';
+          await field.fill('9000');await field.press('Tab');await writing.click();await openBook(book);await readCount.waitFor();trace.returned=await field.inputValue();
+          trace.language=await page.locator('html').getAttribute('lang');
+          await mkdir(dir,{recursive:true});
+          if(/-[12]$/.test(label)){for(const w of [1280,390]){await page.setViewportSize({width:w,height:900});if(w===390){await page.locator('[data-sidebar-drawer]').waitFor({state:'attached'});const toggle=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed]) [data-sidebar-toggle]');if(await toggle.isVisible())await toggle.click();await page.locator('[data-sidebar-drawer] [data-sidebar-toggle]').waitFor({state:'hidden'})}await page.screenshot({animations:'disabled',path:join(dir,label+'-'+w+'.png')})}}
+          }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
+          N3_EOF
+          mkdir -p "$RUNNER_TEMP/n5-results"
+          for n in $(seq 1 10); do
+            width=1280; locale=zh-CN
+            case "$n" in 2|4|6|8|10) locale=en-US;; esac
+            for v in before after; do
+              node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/"$v"/*.tgz "$RUNNER_TEMP/n5-results" "$v-$n" "$width" "$locale"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: n5-count-limit
+          path: ${{ runner.temp }}/n5-results
+      - name: Check all outcomes
+        run: |
+          python3 - <<'PY'
+          import glob,json,os
+          rows=[json.load(open(p)) for p in glob.glob(os.environ['RUNNER_TEMP']+'/n5-results/*.json')]
+          assert len(rows)==20
+          for r in rows:
+              print({k:v for k,v in r.items() if k!='screen'})
+          from statistics import median
+          from math import ceil
+          for version in ('before','after'):
+              subset=[r for r in rows if r['label'].startswith(version+'-')]
+              for key in ('open','reload','switch'):
+                  samples=sorted(r[key] for r in subset if key in r)
+                  print(version,key,'n',len(samples),'median',median(samples) if samples else None,'p95',samples[ceil(.95*len(samples))-1] if samples else None)
+          assert all(not r.get('failure') and not r.get('errors') and r.get('newId') and r.get('otherEmpty') for r in rows)
+          assert all(r['parsed']==r['reloaded']==r['sameBook']==r['returned']=='15000' and r['errorsInCount']==0 and r['total']==sum(r['reference'].values()) for r in rows if r['label'].startswith('after'))
+          PY
