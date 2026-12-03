@@ -1401,7 +1401,7 @@
 .oh-story-context-fallback header { display:flex;align-items:center;justify-content:space-between;gap:15px; }.oh-story-context-fallback strong { font-size:13px; }.oh-story-context-fallback button { cursor:pointer;border:1px solid var(--dsw-alias-border-l2,#dbe2ed);border-radius:5px;padding:4px 9px;color:inherit;background:var(--dsw-alias-bg-layer-1,#f6f7fa);font:inherit; }.oh-story-context-fallback header button { border:0;background:transparent;font-size:18px; }.oh-story-context-fallback p { margin:9px 0;color:var(--dsw-alias-label-secondary,#697386); }.oh-story-context-fallback summary { margin-top:10px;cursor:pointer; }.oh-story-context-fallback pre { white-space:pre-wrap;overflow-wrap:anywhere;font:inherit; }.oh-story-context-fallback button:focus-visible,.oh-story-context-fallback summary:focus-visible { outline:2px solid var(--dsw-alias-state-business-primary,#668be3);outline-offset:2px; }
 
 .oh-story-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.oh-story-counts input { width: 7ch; color: inherit; font: inherit; }
+.oh-story-counts input { width: 10ch; color: inherit; font: inherit; }
 .oh-story-compact-controls { display: none; }
 
 /* In a compact novel workspace the editor owns the column. The existing
