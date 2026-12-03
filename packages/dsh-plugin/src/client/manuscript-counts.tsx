@@ -9,8 +9,13 @@ export function manuscriptPath(path: string): boolean {
 /** Prose counts include Chinese punctuation and heading text. Markdown heading markers are syntax. */
 export function manuscriptWords(text: string): number {
   let individuallyCounted = 0;
-  const words = text.replace(/[\p{Script=Han}，。！？、：；「」《》（）〖〗]|(?<=\p{Script=Han})[,.!?“”…]|[,.!?“”…](?=\p{Script=Han})/gu, () => {
+  const spaced = text.replace(/(?<=\p{Script=Han})[,.!?]|[,.!?](?=\p{Script=Han})/gu, () => {
     individuallyCounted++;
+    return " ";
+  });
+  const words = spaced.replace(/[\p{Script=Han}\u3001-\u303F\uFF01-\uFF5E“”‘’…—·]+/gu, run => {
+    if (!/[\p{Script=Han}\u3001-\u303F\uFF01-\uFF5E]/u.test(run)) return run;
+    individuallyCounted += Array.from(run).length;
     return " ";
   });
   const joinedNumbers = words.replace(/(?<=\d)\.(?=\d)|(?<=\d),(?=\d{3}(?:\D|$))/gu, "");
@@ -90,11 +95,13 @@ export function ManuscriptCounts({ english, sessionId, cwd, files, buffers, sele
   }
   const difference = Number(limit) - total;
   return <div className="oh-story-counts">
-    {scene !== undefined && <span data-scene-count={scene} title={english ? "Scene" : "本场"} aria-label={`${english ? "Scene" : "本场"} ${String(scene)}`}>{scene}</span>}
-    <span data-manuscript-total={complete ? total : undefined} title={english ? "Manuscript" : "全篇"} aria-label={english ? "Manuscript" : "全篇"}>{complete ? total : failed || files.length >= 1000 ? "—" : "…"}</span>
-    <input type="text" aria-label={english ? "Limit" : "上限"} title={english ? "Limit" : "上限"} value={draft ?? limit}
+    {scene !== undefined && <span data-scene-count={scene}>{english ? "Scene" : "本场"} {scene}</span>}
+    <span data-manuscript-total={complete ? total : undefined}>{english ? "Manuscript" : "全篇"} {complete ? total : failed || files.length >= 1000 ? "—" : "…"}</span>
+    <label>{english ? "Limit" : "上限"} <input type="text" value={draft ?? limit}
       onChange={event => editLimit(event.currentTarget.value)} onBlur={() => setDraft(undefined)}
-      onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
-    {complete && limit !== "" && <span data-manuscript-remaining={difference} title={english ? "Remaining" : "剩余额度"} aria-label={english ? "Remaining" : "剩余额度"}>{difference}</span>}
+      onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} /></label>
+    {complete && limit !== "" && <span data-manuscript-remaining={difference}>
+      {difference < 0 ? (english ? "Over" : "超出") : (english ? "Remaining" : "剩余")} {Math.abs(difference)}
+    </span>}
   </div>;
 }

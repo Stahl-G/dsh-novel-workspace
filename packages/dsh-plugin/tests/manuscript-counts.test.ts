@@ -16,6 +16,20 @@ describe("manuscript counts", () => {
     expect(manuscriptWords("# 第一场 潮声\n\n甲，乙。")).toBe(9);
     expect(manuscriptWords("——\n\n")).toBe(0);
   });
+  it("counts both inclusive ranges independently and treats ideographic space as whitespace", () => {
+    for (const [first, last] of [[0x3001, 0x303f], [0xff01, 0xff5e]] as const) {
+      const range = Array.from({ length: last - first + 1 }, (_, i) => String.fromCodePoint(first + i)).join("");
+      expect(manuscriptWords(range)).toBe(last - first + 1);
+    }
+    expect(manuscriptWords("海　——　岸")).toBe(2);
+  });
+
+  it("counts connected Chinese punctuation through quotes and repeated marks", () => {
+    for (const text of ["她说：“潮回了。”", "“‘𠀀。’”", "潮——", "……潮", "，……——·", "甲·乙"]) {
+      expect(manuscriptWords(text)).toBe(Array.from(text).length);
+    }
+    expect(manuscriptWords("‘Don’t stop’ — wait …")).toBe(3);
+  });
 });
 
 describe("manuscript limits", () => {
