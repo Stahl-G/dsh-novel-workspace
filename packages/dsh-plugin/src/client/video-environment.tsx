@@ -21,7 +21,7 @@ export function VideoEnvironmentReport({ preflight }: { readonly preflight: Vide
     {fish && <span data-ready={preflight.credentials.fish || undefined}>Fish Key {preflight.credentials.fish ? storyText("已配置", "Configured") : storyText("未配置", "Unconfigured")}</span>}
     {preflight.credentials.ttsProvider === "index-tts"
       && <span data-ready={preflight.credentials.indexTts || undefined}>IndexTTS {preflight.credentials.indexTts ? storyText("已配置", "Configured") : storyText("缺 INDEX_TTS_ENDPOINT / INDEX_TTS_VOICE", "Missing INDEX_TTS_ENDPOINT / INDEX_TTS_VOICE")}</span>}
-    <em>{storyText("Key 与 PATH 在启动 DSH 的终端里设置，重启 DSH 后生效。这里检查 DSH Host 进程；Agent 运行环境以 ", "Set the key and PATH in the terminal that starts DSH, then restart DSH. This checks the host process. For the agent environment, see ")}<code>scripts/doctor.py</code>{storyText(" 的结果为准。", " .")}</em>
+    <em>{storyText("Key 与 PATH 在启动 DSH 的终端里设置，重启 DSH 后生效。这里检查 DSH Host 进程；Agent 运行环境以 ", "Set the key and PATH in the terminal that starts DSH, then restart DSH. This checks the host process. For the agent environment, see ")}<code>scripts/doctor.py</code>{storyText(" 的结果为准。", ".")}</em>
   </>;
 }
 

@@ -821,7 +821,7 @@ function CreativeWorkbench({
   })), [buffers, episodeDocumentPaths]);
   const episodeProduction = useMemo(
     () => episodeDirectory === undefined ? undefined : parseEpisodeProduction(episodeDocuments, episodeDirectory),
-    [episodeDirectory, episodeDocuments]
+    [episodeDirectory, episodeDocuments, english]
   );
   const productionLibrary = useMemo(() => (workspace?.files ?? []).flatMap((file): ProductionMediaVersion[] => {
     if (file.kind !== "media" || file.mimeType?.startsWith("audio/") === true) return [];
