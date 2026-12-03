@@ -14,7 +14,7 @@ jobs:
           path: before
       - uses: actions/checkout@v4
         with:
-          ref: dce477b75c12dfda660aeb6e132f00523bcb77a0
+          ref: 0ef40459bf60443a0361efe2091d5a766cb4ac06
           path: after
       - uses: pnpm/action-setup@v4
         with:
@@ -138,6 +138,10 @@ jobs:
            const views=work.locator({drama:'.oh-drama-workspace-views',game:'.oh-game-tabs',video:'.oh-video-tabs'}[mode]);
            await views.getByRole('tab',{name:/^(Documents|文稿)$/}).click();
            if(mode==='drama'){
+             const group=work.locator('details.oh-story-file-group').filter({has:page.locator('summary').filter({hasText:'剧集'})}).first();
+             if(await group.isVisible() && await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+             const episode=group.locator('details').filter({has:page.locator('summary').filter({hasText:'EP001'})}).first();
+             if(await episode.isVisible() && await episode.getAttribute('open')===null)await episode.locator(':scope > summary').click();
              const row=work.locator('[data-file-path="剧集/EP001/剧本.md"]:visible').first();
              if(await row.isVisible())await row.click();
              const view=work.getByRole('tab',{name:/^(Preview|预览)$/}).first();if(await view.isVisible())await view.click();
@@ -164,8 +168,26 @@ jobs:
            }
           }catch(e){trace.failure=String(e);if(page)trace.screen=(await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(-6500)}finally{console.log(JSON.stringify(trace));await mkdir(dir,{recursive:true});await writeFile(join(dir,label+'.json'),JSON.stringify(trace));await browser?.close();if(child)await stopDshProcess(child);fixture.close();await rm(root,{recursive:true,force:true})}
           N3_EOF
+      - name: Measure the first two pairs
+        run: |
           mkdir -p "$RUNNER_TEMP/n6-results"
-          for n in $(seq 1 10); do
+          for n in $(seq 1 2); do
+            width=1280; locale=zh-CN
+            case "$n" in 2|4|6|8|10) locale=en-US;; esac
+            for v in before after; do
+              for mode in drama game video; do
+                node --experimental-strip-types after/scripts/n3-temp.mjs "$RUNNER_TEMP/n3-host/node_modules/@deepseek-ai/dsh/lib/bin.js" "$RUNNER_TEMP"/pack/"$v"/*.tgz "$RUNNER_TEMP/n6-results" "$v-$n-$mode" "$width" "$locale" "$mode"
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: n6-first-pairs
+          path: ${{ runner.temp }}/n6-results
+      - name: Measure pairs three through ten
+        run: |
+          mkdir -p "$RUNNER_TEMP/n6-results"
+          for n in $(seq 3 10); do
             width=1280; locale=zh-CN
             case "$n" in 2|4|6|8|10) locale=en-US;; esac
             for v in before after; do
