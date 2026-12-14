@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePreviewToken, gameRoot, previewContentSecurityPolicy } from "../src/workspace-route.js";
+import { decodePreviewToken, gameRoot, previewContentSecurityPolicy, requiresSameOriginPreview } from "../src/workspace-route.js";
 
 const assets = "http://127.0.0.1:4000/oh-story/game-preview/";
 
@@ -13,6 +13,23 @@ describe("game preview security boundary", () => {
     expect(policy).toContain(`connect-src ${assets}`);
     expect(policy).toContain("object-src 'none'");
     expect(policy).toContain("base-uri 'none'");
+  });
+
+  it("enforces the opaque sandbox in the response independently of the frame element", () => {
+    const sandbox = (opaque: boolean) => previewContentSecurityPolicy(assets, opaque).split("; ")[0]!.split(" ");
+    expect(sandbox(true)).not.toContain("allow-same-origin");
+    expect(sandbox(true)).toContain("allow-scripts");
+    expect(sandbox(false)).toContain("allow-same-origin"); // Older, separate-origin deployment.
+  });
+
+  it("enables opaque same-origin preview for DSH >= 0.2.3-alpha.2 including 0.3.0-rc.2", () => {
+    expect(requiresSameOriginPreview("0.2.2-rc.4")).toBe(false);
+    expect(requiresSameOriginPreview("0.2.3-alpha.1")).toBe(false);
+    expect(requiresSameOriginPreview("0.2.3-alpha.2")).toBe(true);
+    expect(requiresSameOriginPreview("0.2.3-rc.1")).toBe(true);
+    expect(requiresSameOriginPreview("0.2.3")).toBe(true);
+    expect(requiresSameOriginPreview("0.3.0-rc.2")).toBe(true);
+    expect(requiresSameOriginPreview("0.3.0")).toBe(true);
   });
 
   it("confines the workspace API to the preview asset prefix", () => {

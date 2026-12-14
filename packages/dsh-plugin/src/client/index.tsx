@@ -1951,10 +1951,13 @@ function SessionWorkbenchBridge({ sessionId, useSession, useSessions, useProject
     const publishLayout = (): void => {
       scroller.style.setProperty("--oh-story-scroll-height", `${String(scroller.clientHeight)}px`);
       // DSH 0.1.2 grows the seat with the streaming Todo panel while
-      // --dsh-composer-height keeps reporting the bare input height. Publish the
-      // measurement beside it rather than over it: the CSS takes the larger, so
-      // writing the variable DSH also owns can never turn into a resize duel.
-      scroller.style.setProperty("--oh-story-composer-height", `${String(composerSeat()?.getBoundingClientRect().height ?? 0)}px`);
+      // --dsh-composer-height keeps reporting the bare input height, and DSH 0.3.0
+      // resets --dsh-composer-height inside ChatView and composerSeat. Measure
+      // the seat directly into --oh-story-composer-height so scroll-padding,
+      // flow padding, and sticky seat top all agree.
+      const composerHeight = composerSeat()?.getBoundingClientRect().height ?? 0;
+      if (composerHeight > 0) scroller.style.setProperty("--oh-story-composer-height", `${String(composerHeight)}px`);
+      else scroller.style.removeProperty("--oh-story-composer-height");
       scroller.dataset.ohStoryWorkbench = workbench;
       scroller.dataset.ohGameChat = gameChatOpen ? "open" : "closed";
       scroller.dataset.ohVideoChat = videoChatOpen ? "open" : "closed";

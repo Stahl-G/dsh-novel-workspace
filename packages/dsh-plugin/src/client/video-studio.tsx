@@ -95,7 +95,7 @@ function VideoWorkspace(props: VideoStudioProps & { readonly project: VideoProje
   const scriptList = useRef<HTMLDivElement>(null);
   const scriptScrolledAt = useRef(0);
   const playerShell = useRef<HTMLDivElement>(null);
-  const pendingSeek = useRef<SeekRequest>();
+  const pendingSeek = useRef<SeekRequest | undefined>(undefined);
   const currentAsset = project.previews.find((asset) => asset.role === loaded?.asset.role);
   const pending = loaded !== undefined && currentAsset !== undefined && !sameAsset(loaded.asset, currentAsset);
   const loadedSegments = loaded?.narrative?.segments ?? [];

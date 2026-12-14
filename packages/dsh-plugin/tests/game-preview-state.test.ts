@@ -44,6 +44,14 @@ describe("game preview URLs", () => {
     expect(new URL(urls.href).searchParams.get("build")).toBe("v1");
   });
 
+  it.each(["http://127.0.0.1:3180", "http://localhost:3180"])("keeps the host-issued opaque preview on %s", (origin) => {
+    const urls = previewUrls("/oh-story/game-preview/s/p/index.html?frame=opaque", "v1", 2, origin);
+    expect(new URL(urls.href).origin).toBe(origin);
+    expect(urls.probeHref).toBe(urls.href);
+    expect(urls.isolated).toBe(false); // Do not grant same-origin storage to this frame.
+    expect(new URL(urls.href).searchParams.get("reload")).toBe("2");
+  });
+
   it("is not isolated on a host without a loopback alias", () => {
     const urls = previewUrls("/oh-story/game-preview/s/p/index.html", "v1", 0, "https://dsh.example.test");
     expect(urls.isolated).toBe(false);
