@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { realpath as nodeRealpath, stat as nodeStat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
 import { extname, isAbsolute, relative } from "node:path";
 import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
@@ -25,6 +26,53 @@ import { commandOutput, DRAMA_PYTHON, hostPython, VIDEO_PYTHON, type PythonProbe
 import { defaultDramaSkillRoot } from "./skill-provider.js";
 import { skipVideoDirectory, summarizeVideoProject, videoProjectRoot, visibleVideoPath, type VideoProjectSummary } from "./video-project.js";
 import { isTrustedPreviewNavigation, isTrustedWorkspaceRequest } from "./workspace-request-trust.js";
+
+function parseSemver(version: string): {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly prerelease: readonly string[];
+} | undefined {
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u.exec(version.trim());
+  if (match === null) return undefined;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] === undefined ? [] : match[4].split(".")
+  };
+}
+
+/**
+ * DSH >= 0.2.3-alpha.2 requires plugin resources on the workbench origin.
+ * Older supported versions have a working separate preview origin and keep their saves.
+ */
+export function requiresSameOriginPreview(version: string): boolean {
+  const current = parseSemver(version);
+  const minimum = parseSemver("0.2.3-alpha.2")!;
+  if (current === undefined) return false;
+  for (const [left, right] of [[current.major, minimum.major], [current.minor, minimum.minor], [current.patch, minimum.patch]] as const) {
+    if (left !== right) return left > right;
+  }
+  if (current.prerelease.length === 0) return true;
+  const limit = Math.max(current.prerelease.length, minimum.prerelease.length);
+  for (let index = 0; index < limit; index += 1) {
+    const left = current.prerelease[index];
+    const right = minimum.prerelease[index];
+    if (left === undefined) return false;
+    if (right === undefined) return true;
+    if (left === right) continue;
+    const leftNumeric = /^\d+$/u.test(left);
+    const rightNumeric = /^\d+$/u.test(right);
+    if (leftNumeric && rightNumeric) return Number(left) > Number(right);
+    if (leftNumeric !== rightNumeric) return !leftNumeric;
+    return left > right;
+  }
+  return true;
+}
+
+const installedWebHost = createRequire(import.meta.url)("@deepseek-ai/dsh-host-webserver/package.json") as { readonly version: string };
+const sameOriginPreview = requiresSameOriginPreview(installedWebHost.version);
 
 const MEDIA_TYPES: ReadonlyMap<string, string> = new Map([
   [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".webp", "image/webp"], [".gif", "image/gif"],
@@ -476,7 +524,7 @@ async function workspaceGameProjects(
       title: gameProjectTitle(brief, id),
       previewReady: preview.ready,
       previewUrl: preview.ready
-        ? `/oh-story/game-preview/${token(realm.sessionId)}/${token(root)}/index.html`
+        ? `/oh-story/game-preview/${token(realm.sessionId)}/${token(root)}/index.html${sameOriginPreview ? "?frame=opaque" : ""}`
         : undefined,
       previewVersion: preview.version
     };
@@ -545,9 +593,9 @@ function previewAssetSources(request: IncomingMessage): string {
  * (which do persist across that navigation) still grant it script execution. The `sandbox`
  * directive makes each response self-confining regardless of the iframe attribute.
  */
-export function previewContentSecurityPolicy(assets: string): string {
+export function previewContentSecurityPolicy(assets: string, opaque = sameOriginPreview): string {
   return [
-    "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-same-origin",
+    `sandbox allow-scripts allow-forms allow-modals allow-downloads${opaque ? "" : " allow-same-origin"}`,
     "default-src 'none'",
     `script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: ${assets}`,
     `style-src 'unsafe-inline' ${assets}`,

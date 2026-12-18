@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { createServer as createHttpServer, request as httpRequest, type Server as HttpServer } from "node:http";
+import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import {
   dshFetch,
   freePort,
   isolateFirstUseWorkspace,
+  rawStatus,
   rpc,
   sessionEvents,
   stopDshProcess,
@@ -18,13 +19,19 @@ import {
 } from "./native-dsh-helpers.js";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const dshVersion = process.env.DSH_TEST_VERSION ?? process.argv[2] ?? "0.2.2-rc.4";
+const dshVersion = process.env.DSH_TEST_VERSION ?? process.argv[2] ?? "0.3.0-rc.2";
 /** ChatFlow may wrap rows in its slot; nested process rows do not belong to the main tail. */
 const CHAT_FLOW_ROW_SELECTOR = ":is([data-chat-flow-key], [data-chat-running]):not([data-step-process-content] *)";
 const demoFramesDirectory = process.env.OH_STORY_DEMO_FRAMES_DIR;
 const gameEvidenceDirectory = process.env.OH_STORY_GAME_E2E_DIR;
 const dramaEvidenceDirectory = process.env.OH_STORY_DRAMA_E2E_DIR;
 const useRealDeepSeek = process.env.OH_STORY_DEMO_USE_REAL_DEEPSEEK === "1";
+const previewOnly = process.argv.includes("--preview-only");
+const sessionNavigationOnly = process.argv.includes("--session-navigation-only");
+// Reject other providers/versions before even installing or launching a host.
+if ((previewOnly || sessionNavigationOnly) && (useRealDeepSeek || (dshVersion !== "0.3.0-rc.2" && dshVersion !== "0.2.3-alpha.2") || (previewOnly && sessionNavigationOnly))) {
+  throw new Error("Choose one focused acceptance mode, using the 0.3.0-rc.2 (or 0.2.3-alpha.2) host and local fixture provider.");
+}
 const browserChannel = process.env.DSH_SMOKE_BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome");
 const storyProjectName = "让你管账号，你高燃混剪炸全网";
 const dramaProjectName = "让你管账号";
@@ -129,7 +136,10 @@ async function captureDramaEvidence(page: Page, name: string): Promise<void> {
 }
 
 async function prepareDemoSurface(page: Page): Promise<void> {
-  if (demoFramesDirectory === undefined) return;
+  if (demoFramesDirectory !== undefined) await collapseSidebar(page);
+}
+
+async function collapseSidebar(page: Page): Promise<void> {
   const collapse = page.getByRole("button", { name: /^(?:Collapse sidebar|收起侧边栏)$/u }).first();
   const opened = page.getByRole("button", { name: /^(?:Open sidebar|打开侧边栏)$/u }).first();
   // Every workbench prepares the same surface, so later captures find it collapsed already.
@@ -357,17 +367,8 @@ async function snapshotSyntheticBook(root: string): Promise<string> {
 }
 
 async function prepareSession(origin: string, sessionId: string, prompt: string, title?: string): Promise<void> {
-  const models = await rpc<{
-    readonly groups: readonly { readonly id: string; readonly models: readonly { readonly id: string }[] }[];
-  }>(origin, "session/modelCatalog", {});
-  const deepseek = models.groups.find((group) => group.id === "deepseek-official");
-  // DSH 0.1.7 renamed deepseek-v4-flash to deepseek-flash. Fail on a missing id instead of falling
-  // back to whatever the catalog lists first, so a catalog change cannot swap the tested model.
-  const model = deepseek?.models.find((candidate) => candidate.id === "deepseek-flash")?.id;
-  if (deepseek === undefined || model === undefined) {
-    throw new Error(`DSH did not expose deepseek-official/deepseek-flash: ${JSON.stringify(models.groups.map((group) => ({ id: group.id, models: group.models.map((candidate) => candidate.id) })))}`);
-  }
-  await rpc(origin, "session/selectModel", { request: { sessionId, provider: deepseek.id, model } });
+  // DSH 0.3.0 removed session/modelCatalog; session/selectModel itself validates catalog membership.
+  await rpc(origin, "session/selectModel", { request: { sessionId, provider: "deepseek-official", model: "deepseek-flash" } });
   await rpc(origin, "session/prompt", {
     request: {
       requestId: crypto.randomUUID(),
@@ -378,25 +379,6 @@ async function prepareSession(origin: string, sessionId: string, prompt: string,
   });
   await waitForCompletedTurn(origin, sessionId);
   if (title !== undefined) await rpc(origin, "session/rename", { request: { sessionId, title } });
-}
-
-/** Send one request with headers verbatim; fetch silently drops a forged Host. */
-async function rawStatus(target: string, headers: Readonly<Record<string, string>>): Promise<number> {
-  const url = new URL(target);
-  return new Promise<number>((accept, reject) => {
-    const call = httpRequest({
-      host: url.hostname,
-      port: url.port,
-      path: `${url.pathname}${url.search}`,
-      method: "GET",
-      headers: { host: url.host, ...headers }
-    }, (response) => {
-      response.resume();
-      response.once("end", () => { accept(response.statusCode ?? 0); });
-    });
-    call.once("error", reject);
-    call.end();
-  });
 }
 
 async function ensureOpen(summary: ReturnType<Page["locator"]>): Promise<void> {
@@ -437,21 +419,26 @@ async function selectFile(page: Page, path: string): Promise<void> {
   await button.click();
 }
 
-async function selectSession(page: Page, workspaceTitle: string, sessionTitle: string): Promise<void> {
+async function selectSession(page: Page, workspaceTitle: string, sessionTitle: string, expectedId?: string): Promise<void> {
   const open = page.getByRole("button", { name: /^(?:Open sidebar|打开侧边栏)$/u }).first();
   if (await open.isVisible()) await open.click();
-  const workspaceRow = page.getByRole("treeitem").filter({ hasText: workspaceTitle }).first();
+  // The shorter drama workspace title is also the prefix of the novel's title.
+  const workspaceRow = page.getByRole("treeitem").filter({ has: page.getByText(workspaceTitle, { exact: true }) });
   await workspaceRow.waitFor({ state: "visible", timeout: 10_000 });
-  if (await workspaceRow.getAttribute("aria-expanded") !== "true") await workspaceRow.click();
-  const sessionRow = page.getByRole("treeitem").filter({ hasText: sessionTitle }).first();
-  await sessionRow.waitFor({ state: "visible", timeout: 10_000 });
-  await sessionRow.click();
+  if (await workspaceRow.getAttribute("aria-expanded") !== "true") await workspaceRow.getByText(workspaceTitle, { exact: true }).click();
+  // While the sidebar opens the centre of a session row can land on its action
+  // strip, whose click intentionally does not navigate. Click the named title.
+  await page.getByRole("treeitem").getByText(sessionTitle, { exact: true }).click({ timeout: 10_000 });
   // The compact sidebar can close after navigation. Verify the destination in
   // the conversation header instead of requiring its sidebar row to stay visible.
   // DSH 0.1.7 renders the current Session as plain text there, no longer as a button.
   await page.getByRole("navigation", { name: /^(?:Session hierarchy|会话层级)$/u })
     .getByText(sessionTitle, { exact: true })
     .waitFor({ state: "visible", timeout: 10_000 });
+  if (expectedId !== undefined) {
+    await page.locator(`[data-conversation-content][data-conversation-session=${JSON.stringify(expectedId)}]:not([data-sidebar-chat] *)`)
+      .waitFor({ state: "visible", timeout: 10_000 });
+  }
 }
 
 async function assertChatAnchorContract(
@@ -866,6 +853,72 @@ async function main(): Promise<void> {
     }, undefined, { timeout: 5_000 });
     await selectSession(firstRunPage, storyWorkspace.workspace.title, storySessionTitle);
     if (firstRunErrors.length > 0) throw new Error(`First-launch browser errors: ${JSON.stringify(firstRunErrors)}`);
+    if (sessionNavigationOnly) {
+      const chapterPath = "正文/第001章_军宣新星.md";
+      await selectFile(firstRunPage, chapterPath);
+      await firstRunPage.getByRole("tab", { name: "编辑", exact: true }).click();
+      const editor = firstRunPage.getByRole("textbox", { name: chapterPath });
+      const original = await readFile(join(storyRoot, chapterPath), "utf8");
+      const draft = `${original}\n<!-- unsaved synthetic sidebar navigation -->\n`;
+      await editor.fill(draft);
+      await collapseSidebar(firstRunPage);
+      await selectSession(firstRunPage, dramaWorkspace.workspace.title, dramaSessionTitle, dramaSession.sessionId);
+      await captureDemoFrame(firstRunPage, "drama", 1);
+      await selectSession(firstRunPage, storyWorkspace.workspace.title, storySessionTitle, storySession.sessionId);
+      if (await editor.inputValue() !== draft || await readFile(join(storyRoot, chapterPath), "utf8") !== original) {
+        throw new Error("Navigation lost the in-memory draft or wrote it to the manuscript.");
+      }
+      await captureDemoFrame(firstRunPage, "story", 1);
+      process.stdout.write(`${JSON.stringify({ ok: true, scope: "session-navigation-only", dshVersion, provider: "local-fixture", exactTitlesAndIds: true, unsavedDraftRestored: true, manuscriptUnchanged: true })}\n`);
+      return;
+    }
+    if (previewOnly) {
+      await selectSession(firstRunPage, storyWorkspace.workspace.title, gameSessionTitle);
+      await firstRunPage.getByRole("tablist", { name: "创作工作台" }).getByRole("tab", { name: "游戏", exact: true }).click();
+      const projects = firstRunPage.getByRole("combobox", { name: "游戏项目" });
+      await projects.selectOption(generatedGameId);
+      const mainFrame = firstRunPage.locator('iframe[title="《DSH Game Studio Smoke》可试玩预览"]');
+      // Wait for the chosen game's active shell, not a button in an outgoing document.
+      const ready = firstRunPage.locator('.oh-game-preview-shell[data-state="ready"]').filter({ has: mainFrame });
+      await ready.waitFor({ state: "visible" });
+      const gameButton = mainFrame.contentFrame().getByRole("button", { name: "试玩成功", exact: true });
+      await gameButton.waitFor({ state: "visible" });
+      const before = await mainFrame.contentFrame().locator("body").getAttribute("data-fixture-instance");
+      await gameButton.click();
+      try {
+        await mainFrame.contentFrame().getByRole("button", { name: "输入已验证", exact: true }).waitFor({ timeout: 10_000 });
+      } catch (error) {
+        const body = mainFrame.contentFrame().locator("body");
+        const details = { before, after: await body.getAttribute("data-fixture-instance"),
+          clicks: await body.getAttribute("data-clicks"), visible: await body.innerText(), label: await ready.innerText() };
+        throw new Error(`First game did not receive its input: ${JSON.stringify(details)}`, { cause: error });
+      }
+      const src = await mainFrame.getAttribute("src");
+      const sandbox = (await mainFrame.getAttribute("sandbox"))?.split(/\s+/u);
+      if (src === null || new URL(src, origin).origin !== origin || sandbox === undefined
+        || !sandbox.includes("allow-scripts") || sandbox.includes("allow-same-origin")) throw new Error("Expected an opaque sandbox on the native Web origin.");
+      await captureGameEvidence(firstRunPage, "game-input-opaque");
+      await projects.selectOption(altGameId);
+      const other = firstRunPage.frameLocator('iframe[title="《另一个试玩》可试玩预览"]');
+      await other.getByRole("button", { name: "开始游戏", exact: true }).click();
+      await other.getByText("第一幕", { exact: true }).click();
+      await other.getByText("第二幕", { exact: true }).waitFor();
+      // This fixture uses native localStorage. Verify its unavailable state rather than
+      // treating an unchanged scene (or merely clicking the buttons) as a successful restore.
+      if (firstRunErrors.length > 0) throw new Error(`Game browser errors before quick save: ${JSON.stringify(firstRunErrors)}`);
+      await other.getByRole("button", { name: "快存", exact: true }).click();
+      await other.getByText("第二幕", { exact: true }).click();
+      await other.getByText("第三幕", { exact: true }).waitFor();
+      await other.getByRole("button", { name: "快读", exact: true }).click();
+      await other.getByText("第三幕", { exact: true }).waitFor();
+      const errors = [...firstRunErrors];
+      if (errors.length !== 2 || !errors.every((error) => error.includes("localStorage") && error.includes("sandbox"))) {
+        throw new Error("Quick-save/load did not report the expected opaque-storage limitation.");
+      }
+      await captureGameEvidence(firstRunPage, "game-third-scene-no-restore");
+      process.stdout.write(`${JSON.stringify({ scope: "preview-only", dshVersion, provider: "local-fixture", gameInput: true, switchGame: true, quickSaveRestore: "unavailable" })}\n`);
+      return;
+    }
     await firstRunBrowser.close();
     firstRunBrowser = undefined;
 
@@ -1182,6 +1235,7 @@ async function main(): Promise<void> {
       if (client.includes(forbidden)) throw new Error(`Browser module still contains legacy surface ${forbidden}.`);
     }
 
+    let opaqueGamePreview = false;
     if (process.env.OH_STORY_EXTERNAL_CAPTURE === "1") {
       process.stdout.write(`OH_STORY_CAPTURE_READY ${JSON.stringify({ origin, dshTokenUrl, dramaWorkspaceTitle: dramaWorkspace.workspace.title, dramaSessionTitle })}\n`);
       await new Promise<void>((accept) => {
@@ -1570,8 +1624,8 @@ async function main(): Promise<void> {
       }
       const draftChapter = `${chapter.content}\n<!-- session draft smoke -->\n`;
       await chapterEditor.fill(draftChapter);
-      await selectSession(page, dramaWorkspace.workspace.title, dramaSessionTitle);
-      await selectSession(page, storyWorkspace.workspace.title, storySessionTitle);
+      await selectSession(page, dramaWorkspace.workspace.title, dramaSessionTitle, dramaSession.sessionId);
+      await selectSession(page, storyWorkspace.workspace.title, storySessionTitle, storySession.sessionId);
       const restoredDraft = page.getByRole("textbox", { name: chapterPath });
       await restoredDraft.waitFor({ state: "visible", timeout: 10_000 });
       if (await restoredDraft.inputValue() !== draftChapter) {
@@ -1908,15 +1962,31 @@ async function main(): Promise<void> {
       await captureDemoFrame(page, "game", 1);
       await startGame.click();
       // A real game's quick-save goes through the sandboxed preview's localStorage.
+      const gameIframe = page.locator(`iframe[title="《${altGameTitle}》可试玩预览"]`);
+      const opaquePreview = !(await gameIframe.getAttribute("sandbox"))?.split(/\s+/u).includes("allow-same-origin");
+      opaqueGamePreview = opaquePreview;
       const gameOpening = gameFrame.locator("#text");
       await gameOpening.filter({ hasText: "第一幕" }).waitFor({ state: "visible", timeout: 10_000 });
-      await gameFrame.getByRole("button", { name: "快存", exact: true }).click();
-      await gameOpening.click();
-      await gameOpening.click();
-      await gameOpening.filter({ hasText: "第三幕" }).waitFor({ state: "visible", timeout: 10_000 });
-      await gameFrame.getByRole("button", { name: "快读", exact: true }).click();
-      await gameOpening.filter({ hasText: "第一幕" }).waitFor({ state: "visible", timeout: 10_000 });
-      const gameIframe = page.locator(`iframe[title="《${altGameTitle}》可试玩预览"]`);
+      if (opaquePreview) {
+        if (pageErrors.length > 0) throw new Error(`Game browser errors before quick save: ${JSON.stringify(pageErrors)}`);
+        await gameFrame.getByRole("button", { name: "快存", exact: true }).click();
+        await gameOpening.click();
+        await gameOpening.click();
+        await gameOpening.filter({ hasText: "第三幕" }).waitFor({ state: "visible", timeout: 10_000 });
+        await gameFrame.getByRole("button", { name: "快读", exact: true }).click();
+        await gameOpening.filter({ hasText: "第三幕" }).waitFor({ state: "visible", timeout: 10_000 });
+        const saveErrors = pageErrors.splice(0, pageErrors.length);
+        if (saveErrors.length !== 2 || !saveErrors.every((error) => error.includes("localStorage") && error.includes("sandbox"))) {
+          throw new Error(`Quick-save/load did not report the expected opaque-storage limitation: ${JSON.stringify(saveErrors)}`);
+        }
+      } else {
+        await gameFrame.getByRole("button", { name: "快存", exact: true }).click();
+        await gameOpening.click();
+        await gameOpening.click();
+        await gameOpening.filter({ hasText: "第三幕" }).waitFor({ state: "visible", timeout: 10_000 });
+        await gameFrame.getByRole("button", { name: "快读", exact: true }).click();
+        await gameOpening.filter({ hasText: "第一幕" }).waitFor({ state: "visible", timeout: 10_000 });
+      }
       await gameIframe.evaluate((element) => { element.setAttribute("data-e2e-instance", "alt-game-preserved"); });
       await captureGameEvidence(page, "game-studio-playable");
       await captureDemoFrame(page, "game", 2);
@@ -3130,7 +3200,7 @@ async function main(): Promise<void> {
       videoStudio: "preview-canvas-documents",
       videoPreviewRoles: ["source", "edited", "final"],
       playableIframe: true,
-      gameSaveRestore: true,
+      gameSaveRestore: opaqueGamePreview ? "unavailable" : true,
       mixedStaticComposition: !useRealDeepSeek,
       previewCsp: "asset-prefix-only",
       gameModeExit: true,
@@ -3148,9 +3218,12 @@ async function main(): Promise<void> {
     })}\n`);
   } catch (error) {
     const apiKey = process.env.DEEPSEEK_API_KEY;
-    const redact = (value: string): string => apiKey === undefined ? value : value.replaceAll(apiKey, "[REDACTED]");
+    const redact = (value: string): string => {
+      const sanitized = value.replace(/([?&]token=)[^\s&]+/gu, "$1[REDACTED]");
+      return apiKey ? sanitized.replaceAll(apiKey, "[REDACTED]") : sanitized;
+    };
     // eslint-disable-next-line preserve-caught-error -- The original cause may contain credentials; retain only redacted diagnostics.
-    throw new Error(`${redact(String(error))}\nMock requests: ${JSON.stringify(mockDeepSeek?.requests ?? [])}\nDSH logs:\n${redact(logs.join("").slice(-16_000))}`);
+    throw new Error(`${redact(error instanceof Error ? error.stack ?? error.message : String(error))}\nMock requests: ${JSON.stringify(mockDeepSeek?.requests ?? [])}\nDSH logs:\n${redact(logs.join("").slice(-16_000))}`);
   } finally {
     if (firstRunBrowser !== undefined) await firstRunBrowser.close();
     if (child !== undefined) await stopDshProcess(child);

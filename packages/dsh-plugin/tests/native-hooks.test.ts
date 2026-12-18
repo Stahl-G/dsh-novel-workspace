@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { Context } from "@deepseek-ai/cordis";
 import type { FileSystem, FsDirEntry, FsInfo, FsTarget } from "@deepseek-ai/dsh-fs";
-import SessionStore, { type Session, type SessionEvent } from "@deepseek-ai/dsh-session";
+import { checkSessionLog, type Session, type SessionEvent, type SessionHeader, type SessionId } from "@deepseek-ai/dsh-session";
+import { ArraySessionData, SessionDataService, type SessionData } from "@deepseek-ai/dsh-session-data";
+import SessionStore from "@deepseek-ai/dsh-session-store";
 import type { PostToolDecision, PreToolDecision, ToolExecution } from "@deepseek-ai/dsh-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -515,16 +517,32 @@ describe("registered native hooks", () => {
   });
 
   it("hears a child's subagent descriptor through DSH's real session store", async () => {
+    class MemorySessionDataService extends SessionDataService {
+      protected override async createData(header: SessionHeader): Promise<SessionData> {
+        return new ArraySessionData(checkSessionLog(header.id, header, undefined, undefined, "snapshot"), this);
+      }
+      override async open(): Promise<never> {
+        throw new Error("not implemented");
+      }
+    }
     const context = new Context();
+    await context.plugin(MemorySessionDataService);
     await context.plugin(SessionStore);
     registerOhStoryHooks(context);
     try {
-      const child = context.sessions.create();
+      const createSession = async (id: string): Promise<Session> => {
+        const data = await context.sessionData.create(id as SessionId);
+        const session = context.sessions.prepare(data, { mode: "create" });
+        context.sessions.enter(session);
+        context.sessions.announce(session);
+        return session;
+      };
+      const child = await createSession("child-session");
       expect(ohStoryRoleOfSession(child)).toBeUndefined();
       // The in-process spawn driver appends exactly this inside the child's first step.
       child.append("subagent/descriptor", { version: 3, mode: "one-shot", provider: "spawn", label: "oh-story:chapter-extractor" });
       expect(ohStoryRoleOfSession(child)).toBe("chapter-extractor");
-      const other = context.sessions.create();
+      const other = await createSession("other-session");
       other.append("subagent/descriptor", { version: 3, mode: "one-shot", provider: "spawn", label: "review the diff" });
       expect(ohStoryRoleOfSession(other)).toBeUndefined();
     } finally {
